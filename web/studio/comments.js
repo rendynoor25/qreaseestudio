@@ -157,6 +157,7 @@ function toggleComments(force) {
     $('#sections-toggle').setAttribute('aria-expanded','false');
     renderComments();
   }
+  updateRightDock();
 }
 
 /** @param {number} clientX @param {number} clientY */
