@@ -336,6 +336,7 @@ fn new_face(region: &Loop) -> Option<Object> {
         opening_id: None,
         opening_origin: None,
         hide_edges: false,
+        soft_edges: false,
     };
     object.valid().then_some(object)
 }
@@ -474,6 +475,7 @@ mod tests {
             opening_id: None,
             opening_origin: None,
             hide_edges: false,
+            soft_edges: false,
         }
     }
 

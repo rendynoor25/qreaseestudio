@@ -52,6 +52,7 @@ interface QreaseeObject {
   opening_id?: string | null;
   opening_origin?: QreaseePoint | null;
   hide_edges?: boolean;
+  soft_edges?: boolean;
 }
 
 interface QreaseeSheet {
@@ -222,6 +223,7 @@ interface QreaseeHit {
   quiet: boolean;
   section?: boolean;
   hidden?: boolean;
+  hiddenEdgeIndices?: Set<number>;
   key: string;
 }
 

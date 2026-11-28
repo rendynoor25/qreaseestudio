@@ -750,7 +750,8 @@ function insertRectangle(object,host) {
     if (!pair) return addObject(object,false);
     const container=host.container??object.container??null;
     const hostPieces=pair.host.map((geometry,index)=>({...host,...geometry,
-      id:index===0?host.id:identity(),name:index===0?host.name:'Bidang tepi'}));
+      id:index===0?host.id:identity(),name:index===0?host.name:'Bidang tepi',
+      soft_edges:true}));
     const childPieces=pair.child.map((geometry,index)=>({...object,...geometry,container,
       id:identity(),name:index===0?object.name:'Bidang tepi'}));
     const intersection={...object,...pair.intersection,container,id:object.id,
@@ -776,7 +777,7 @@ function insertRectangle(object,host) {
   if (!strips) return addObject(object,false);
   const pieces=strips.map((geometry,index)=>({...surface,...geometry,
     id:index===0?surface.id:identity(),name:index===0?surface.name:'Bidang tepi',
-    ...(surface.profile?{profile:null}:{})}));
+    soft_edges:true,...(surface.profile?{profile:null}:{})}));
   const inner={...object,container:surface.container??null,
     ...(surface.solid_id?{solid_id:surface.solid_id,surface_role:surface.surface_role,
       opening_id:identity(),opening_origin:[object.x,object.y,object.z]}:{})};
