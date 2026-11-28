@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const sources = ['bootstrap.js', 'comments.js', 'modeling.js', 'viewport.js', 'layout.js'];
+const sources = ['i18n.js', 'bootstrap.js', 'comments.js', 'modeling.js', 'viewport.js', 'layout.js'];
 const output = sources.map(name => fs.readFileSync(path.join(root, 'web', 'studio', name), 'utf8')).join('')
   .replaceAll("import('../cad-export.js')", "import('./cad-export.js')")
   .replaceAll("import('../skp-import.js')", "import('./skp-import.js')");

@@ -50,7 +50,8 @@ const icons = {
   download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
   upload:'<path d="M12 17V5m-5 5 5-5 5 5M4 17v4h16v-4"/>',
   pencil:'<path d="m4 20 4.5-1 11-11a2 2 0 0 0-3-3l-11 11L4 20zM14 7l3 3"/>',
-  link:'<path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.1 1.1"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.1-1.1"/>'
+  link:'<path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.1 1.1"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.1-1.1"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>'
 };
 function icon(element, name) {
   if (!Object.prototype.hasOwnProperty.call(icons,name)) return;
@@ -716,6 +717,171 @@ function scheduleThumbnailCapture(delay=1500) {
 }
 
 /** Draw a deterministic perspective massing preview for projects without a snapshot. */
+const PREVIEW_PEER_NAME='__preview__';
+function previewClientId() {
+  let value=localStorage.getItem('qreasee-preview-client') || '';
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+    value=identity();
+    try { localStorage.setItem('qreasee-preview-client',value); } catch { /* storage may be disabled */ }
+  }
+  return value;
+}
+
+/** Render a fetched project document as a small perspective snapshot. */
+function renderProjectPreview(doc,meshes,width=640,height=400) {
+  const objects=Array.isArray(doc?.objects)?doc.objects:[];
+  const world=[];
+  for (const mesh of meshes) for (const point of mesh.vertices)
+    if (point.every(Number.isFinite)) world.push(point);
+  if (!world.length) return '';
+  const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+  for (const point of world) for (let axis=0;axis<3;axis++) {
+    min[axis]=Math.min(min[axis],point[axis]);
+    max[axis]=Math.max(max[axis],point[axis]);
+  }
+  const center=min.map((value,axis)=>(value+max[axis])/2);
+  const rotate=basis(.62,.46);
+  const focal=height/(2*Math.tan(perspectiveFov/2));
+  let distance=1;
+  for (const point of world) {
+    const relative=point.map((value,axis)=>value-center[axis]);
+    const [u,v,d]=rotate(relative);
+    distance=Math.max(distance,d+Math.abs(u)*focal/(width*.74/2),
+      d+Math.abs(v)*focal/(height*.66/2));
+  }
+  distance*=1.06;
+  const scale=focal/distance;
+  const project=point=>{
+    const relative=point.map((value,axis)=>value-center[axis]);
+    const [u,v,d]=rotate(relative);
+    const w=1-d/distance;
+    if (!(w>.001)) return null;
+    return [width/2+u/w*scale,height/2+v/w*scale,d/w];
+  };
+  const tile=document.createElement('canvas');
+  tile.width=width;
+  tile.height=height;
+  const surface=tile.getContext('2d');
+  if (!surface) return '';
+  const backdrop=surface.createLinearGradient(0,0,0,height);
+  backdrop.addColorStop(0,'#343b3d');
+  backdrop.addColorStop(1,'#20282a');
+  surface.fillStyle=backdrop;
+  surface.fillRect(0,0,width,height);
+  surface.save();
+  surface.strokeStyle='#ffffff12';
+  surface.lineWidth=1;
+  for (let x=-width;x<width*2;x+=42) {
+    surface.beginPath();
+    surface.moveTo(x,0);
+    surface.lineTo(x+height*.45,height);
+    surface.stroke();
+  }
+  for (let y=0;y<height;y+=42) {
+    surface.beginPath();
+    surface.moveTo(0,y);
+    surface.lineTo(width,y);
+    surface.stroke();
+  }
+  surface.restore();
+  const light=[-.35,-.55,.76];
+  const faces=[];
+  meshes.forEach((mesh,index)=>{
+    const object=objects[index];
+    if (!object||object.hidden) return;
+    const entries=mesh.faces.length?mesh.faces:[[0,1]];
+    for (const face of entries) {
+      const vertices=face.map(i=>mesh.vertices[i]);
+      if (vertices.length<2) continue;
+      const points=vertices.map(project);
+      if (points.some(point=>!point)||points.length<Math.min(2,face.length)) continue;
+      const depth=points.reduce((sum,point)=>sum+point[2],0)/points.length;
+      faces.push({object,face,vertices,points,depth});
+    }
+  });
+  faces.sort((a,b)=>a.depth-b.depth);
+  for (const entry of faces) {
+    const {object,face,vertices,points}=entry;
+    const color=/^#[0-9a-f]{6}$/i.test(object.color||'')?object.color:'#d8d4c7';
+    if (face.length>2) {
+      const top=vertices.every(point=>Math.abs(point[2]-(object.z+object.height))<1e-4);
+      const bottom=vertices.every(point=>Math.abs(point[2]-object.z)<1e-4);
+      let tone=.78;
+      if (top) tone=1.06;
+      else if (bottom) tone=.58;
+      else if (vertices.length>=3) {
+        const a=vertices[0],b=vertices[1],c=vertices[2];
+        const ab=b.map((value,axis)=>value-a[axis]);
+        const ac=c.map((value,axis)=>value-a[axis]);
+        const normal=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+        const length=Math.hypot(...normal)||1;
+        tone=.68+Math.min(.34,Math.abs(normal.reduce((sum,value,axis)=>sum+value/length*light[axis],0))*.3);
+      }
+      surface.beginPath();
+      points.forEach(([x,y],index)=>index?surface.lineTo(x,y):surface.moveTo(x,y));
+      surface.closePath();
+      surface.globalAlpha=object.material==='glass'?.32:1;
+      surface.fillStyle=shade(color,tone);
+      surface.fill();
+      surface.globalAlpha=1;
+      surface.strokeStyle='#aeb3b780';
+      surface.lineWidth=.7;
+      surface.stroke();
+    } else {
+      surface.beginPath();
+      surface.moveTo(points[0][0],points[0][1]);
+      surface.lineTo(points[1][0],points[1][1]);
+      surface.strokeStyle=color;
+      surface.lineWidth=1.4;
+      surface.stroke();
+    }
+  }
+  try { return tile.toDataURL('image/jpeg',.78); } catch { return ''; }
+}
+
+async function fetchProjectPreview(room) {
+  const result=await post('/api/rooms/'+room,{
+    client:previewClientId(),name:PREVIEW_PEER_NAME,revision:null,edit:null,cursor:null
+  });
+  if (result.code!==200||!result.data?.changes) return '';
+  const {document,meshes}=result.data.changes;
+  if (!document||!Array.isArray(meshes)) return '';
+  return renderProjectPreview(document,meshes);
+}
+
+function updateProjectCardImage(id,url) {
+  const card=document.querySelector('#home-projects .home-project-card[data-project-id="'+id+'"]');
+  const art=card?.querySelector('.home-project-art');
+  const image=art?.querySelector('img');
+  if (!image) return;
+  image.src=url;
+  art.classList.remove('is-fallback');
+}
+
+let previewHydrating=false;
+const previewFailures=new Set();
+function hydrateProjectPreviews(projects,thumbs) {
+  if (previewHydrating||!document.body.classList.contains('landing')) return;
+  const missing=projects.filter(project=>!thumbs[project.id]&&!previewFailures.has(project.id)).slice(0,18);
+  if (!missing.length) return;
+  previewHydrating=true;
+  let next=0;
+  const worker=async()=>{
+    while(next<missing.length) {
+      const project=missing[next++];
+      if (!document.body.classList.contains('landing')) return;
+      try {
+        const url=await fetchProjectPreview(project.id);
+        if (url) {
+          saveProjectThumbnail(project.id,url);
+          updateProjectCardImage(project.id,url);
+        } else previewFailures.add(project.id);
+      } catch { previewFailures.add(project.id); }
+    }
+  };
+  Promise.all([worker(),worker()]).finally(()=>{previewHydrating=false;});
+}
+
 function fallbackThumbnail(project) {
   const seed=[...String(project.id||'')].reduce((sum,letter)=>sum+letter.charCodeAt(0),0);
   const tint=(seed%3);
@@ -853,6 +1019,7 @@ function renderProjectHome() {
   for (const project of projects) {
     const card=document.createElement('button');
     card.type='button';card.className='home-project-card';
+    card.dataset.projectId=project.id;
     card.title=project.title || 'Proyek tanpa judul';
     const art=document.createElement('span');art.className='home-project-art';
     const image=document.createElement('img');
@@ -868,12 +1035,13 @@ function renderProjectHome() {
     const title=document.createElement('strong');title.textContent=project.title || 'Proyek tanpa judul';
     const meta=document.createElement('small');
     meta.textContent=project.updatedAt
-      ? 'Terakhir dibuka '+new Date(project.updatedAt).toLocaleDateString('id-ID',dateFormat)
-      : 'Belum dibuka di perangkat ini';
+      ? t('Terakhir dibuka')+' '+new Date(project.updatedAt).toLocaleDateString(uiLocale(),dateFormat)
+      : t('Belum dibuka di perangkat ini');
     info.append(title,meta);card.append(art,info);
     card.onclick=()=>{history.replaceState(null,'','#'+project.id);openRoom();};
     list.append(card);
   }
+  hydrateProjectPreviews(projects,thumbs);
 }
 function showProjectHome() {
   captureProjectThumbnail();
@@ -1006,19 +1174,22 @@ function accept(data) {
     scheduleThumbnailCapture(2100);
   }
   const avatars = $('#avatars');
-  const peers = [...(data.peers || [])].sort((a,b) => Number(b.id === state.client) - Number(a.id === state.client));
-  const signature=(data.online_count ?? peers.length)+'|'+peers.map(({id,name})=>id+name).sort().join('|');
+  const allPeers = [...(data.peers || [])].sort((a,b) => Number(b.id === state.client) - Number(a.id === state.client));
+  const peers = allPeers.filter(peer => String(peer.name || '') !== PREVIEW_PEER_NAME);
+  const hiddenPeers = allPeers.length - peers.length;
+  const onlineCount = Math.max(0, (data.online_count ?? allPeers.length) - hiddenPeers);
+  const signature=onlineCount+'|'+peers.map(({id,name})=>id+name).sort().join('|');
   if (avatars.dataset.signature!==signature) {
     avatars.dataset.signature=signature;
     avatars.replaceChildren();
-    renderAvatars(avatars,peers,data.online_count ?? peers.length);
+    renderAvatars(avatars,peers,onlineCount);
   }
   const others=peers.filter(peer=>peer.id!==state.client).sort((a,b)=>a.id.localeCompare(b.id));
   const cursorChanged=JSON.stringify(state.peers)!==JSON.stringify(others);
   state.peers=others;
   if ($('#share-dialog').open) renderShareDialog();
-  connection(true, window.qreaseeCloudPost ? (data.online_count ?? peers.length) + ' online' :
-    window.qreaseeDemoPost ? 'Lokal' : peers.length + ' online');
+  connection(true, window.qreaseeCloudPost ? onlineCount + ' online' :
+    window.qreaseeDemoPost ? 'Lokal' : onlineCount + ' online');
   if (cursorChanged) {
     if (state.layout) drawLayoutCursors();
     else redraw();
@@ -1233,7 +1404,7 @@ function refresh(force = false) {
   if (doc) {
     $('#project-title').textContent = doc.sheet.title;
     $('#sheet-code').textContent = doc.sheet.number;
-    $('#revision').textContent = 'Revisi ' + doc.revision;
+    $('#revision').textContent = t('Revisi') + ' ' + doc.revision;
   }
   if (state.inside && !members(state.inside).length) state.inside=null;
   if(layoutRuntime.selectedGridId&&!grids().some(grid=>grid.id===layoutRuntime.selectedGridId))layoutRuntime.selectedGridId=null;
@@ -1357,7 +1528,8 @@ function renderShareDialog() {
     row.append(avatar,info,badge);
     people.append(row);
   };
-  addPerson((window.qreaseeAuth?.displayName || state.name)+' (Anda)',shareRole(),state.canManageShare);
+  const ownName=window.qreaseeAuth?.displayName || (state.name==='Tamu'?t('Tamu'):state.name);
+  addPerson(ownName+' '+t('(Anda)'),shareRole(),state.canManageShare);
   for (const peer of state.peers) {
     addPerson(peer.name||'Tamu',state.canManageShare?shareLinkRole():shareRole(),
       false);
@@ -2108,7 +2280,7 @@ const SECTION_MENU_IDS=['object-menu-section-move','object-menu-section-flip',
 
 const commentInitials = name => (name || 'Tamu').split(/\s+/).slice(0,2)
   .map(word => [...word][0] || '').join('').toUpperCase();
-const commentTime = value => new Date(value).toLocaleString('id-ID',
+const commentTime = value => new Date(value).toLocaleString(uiLocale(),
   {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 
 /** @param {string} id @returns {QreaseeObject[]} */

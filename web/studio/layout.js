@@ -352,7 +352,7 @@ function drawSheet() {
       dimensionGroup.append(svg('text',{x:(p1[0]+p2[0])/2,y:(p1[1]+p2[1])/2-1.2,'text-anchor':'middle','font-family':'Segoe UI, Arial, sans-serif','font-size':3,fill:'#284c5e'},lengthLabel(metres)));
       frame.append(dimensionGroup);
     }
-    const caption=mode==='plan'?view.title+'  /  POTONG '+lengthLabel(settings.cut_height):view.title;
+    const caption=mode==='plan'?view.title+'  /  '+t('POTONG')+' '+lengthLabel(settings.cut_height):view.title;
     viewText(x+3,y+h-5,caption,{'font-weight':700,'data-view-caption':id});
     viewText(x+w-3,y+h-5,mode==='iso'?'TANPA SKALA':'1:'+viewScale,{'text-anchor':'end',fill:'#52616d','font-size':2.9});
   }
@@ -722,6 +722,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){lastSync=Date.now();sync();}
 });
 window.addEventListener('online',()=>{lastSync=Date.now();sync();});
+initI18n();
 if (roomFromHash()) openRoom();
 else {
   renderHomeAccount();
