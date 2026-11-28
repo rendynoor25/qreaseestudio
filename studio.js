@@ -4211,7 +4211,8 @@ function insertRectangle(object,host) {
     if (!pair) return addObject(object,false);
     const container=host.container??object.container??null;
     const hostPieces=pair.host.map((geometry,index)=>({...host,...geometry,
-      id:index===0?host.id:identity(),name:index===0?host.name:'Bidang tepi'}));
+      id:index===0?host.id:identity(),name:index===0?host.name:'Bidang tepi',
+      soft_edges:true}));
     const childPieces=pair.child.map((geometry,index)=>({...object,...geometry,container,
       id:identity(),name:index===0?object.name:'Bidang tepi'}));
     const intersection={...object,...pair.intersection,container,id:object.id,
@@ -4237,7 +4238,7 @@ function insertRectangle(object,host) {
   if (!strips) return addObject(object,false);
   const pieces=strips.map((geometry,index)=>({...surface,...geometry,
     id:index===0?surface.id:identity(),name:index===0?surface.name:'Bidang tepi',
-    ...(surface.profile?{profile:null}:{})}));
+    soft_edges:true,...(surface.profile?{profile:null}:{})}));
   const inner={...object,container:surface.container??null,
     ...(surface.solid_id?{solid_id:surface.solid_id,surface_role:surface.surface_role,
       opening_id:identity(),opening_origin:[object.x,object.y,object.z]}:{})};
@@ -4986,7 +4987,7 @@ function scene(meshes, objects, projection) {
     if (object.hidden && !state.showHidden) return;
     const projected = mesh.vertices.map(projection);
     const smooth = object.surface_role==='side' && object.shape==='circle';
-    const quiet = Boolean(object.hide_edges) || Boolean(object.opening_id) && object.surface_role==='side';
+    const quiet = Boolean(object.hide_edges);
     const entries = mesh.faces.length ? mesh.faces : [[0,1]];
     for (const [entryIndex, face] of entries.entries()) {
       const original=face.map(i=>mesh.vertices[i]);
@@ -5029,7 +5030,98 @@ function scene(meshes, objects, projection) {
     }
   });
   if (sections.length) faces.push(...sectionCaps(meshes,objects,projection,sections));
+  hideSoftSeams(faces);
   return orderFaces(faces);
+}
+
+/** Hide seams between coplanar pieces created by splitting a host face. */
+function hideSoftSeams(faces) {
+  if (!faces.length) return;
+  const openingSolids=new Set();
+  for (const face of faces)
+    if (face.object.opening_id&&face.object.solid_id) openingSolids.add(face.object.solid_id);
+  const softFace=face=>Boolean(face.object.soft_edges)||
+    Boolean(face.object.solid_id&&!face.object.opening_id&&openingSolids.has(face.object.solid_id));
+  if (!faces.some(softFace)) return;
+  const planeOf=face=>{
+    if (!face.world||face.world.length<3) return null;
+    const a=face.world[0];
+    const b=face.world.find(point=>Math.hypot(...point.map((value,index)=>value-a[index]))>1e-6);
+    if (!b) return null;
+    const ab=b.map((value,index)=>value-a[index]);
+    const c=face.world.find(point=>{
+      const ac=point.map((value,index)=>value-a[index]);
+      return Math.hypot(ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],
+        ab[0]*ac[1]-ab[1]*ac[0])>1e-6;
+    });
+    if (!c) return null;
+    const ac=c.map((value,index)=>value-a[index]);
+    const normal=normalizePoint(/** @type {QreaseePoint} */ ([
+      ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]
+    ]));
+    return {normal,offset:dotPoint(normal,a)};
+  };
+  const planeCache=new Map();
+  const planeFor=face=>{
+    if (!planeCache.has(face)) planeCache.set(face,planeOf(face));
+    return planeCache.get(face);
+  };
+  const samePlane=(first,second)=>{
+    const a=planeFor(first),b=planeFor(second);
+    if (!a||!b) return false;
+    const dot=dotPoint(a.normal,b.normal);
+    return Math.abs(dot)>.9999&&Math.abs(a.offset-Math.sign(dot)*b.offset)<1e-4;
+  };
+  const related=(first,second)=>{
+    const a=first.object.solid_id,b=second.object.solid_id;
+    if (a||b) return Boolean(a&&b&&a===b);
+    return (first.object.container?.id??null)===(second.object.container?.id??null);
+  };
+  const groups=new Map();
+  for (const face of faces) {
+    if (!face.world||face.world.length<2) continue;
+    const count=face.world.length;
+    const limit=count===2?1:count;
+    for (let index=0;index<limit;index++) {
+      const a=face.world[index],b=face.world[(index+1)%count];
+      const delta=b.map((value,i)=>value-a[i]);
+      const length=Math.hypot(...delta);
+      if (length<1e-9) continue;
+      let direction=delta.map(value=>value/length);
+      const first=direction.find(value=>Math.abs(value)>1e-6)||0;
+      if (first<0) direction=direction.map(value=>-value);
+      const moment=[
+        direction[1]*a[2]-direction[2]*a[1],
+        direction[2]*a[0]-direction[0]*a[2],
+        direction[0]*a[1]-direction[1]*a[0]
+      ];
+      const key=direction.map(value=>Math.round(value*1e5)).join(',')+'|'+
+        moment.map(value=>Math.round(value*1e5)).join(',');
+      const start=dotPoint(direction,a),end=dotPoint(direction,b);
+      let group=groups.get(key);
+      if (!group) {group=[];groups.set(key,group);}
+      group.push({face,index,start:Math.min(start,end),end:Math.max(start,end)});
+    }
+  }
+  for (const group of groups.values()) {
+    if (group.length<2) continue;
+    for (const entry of group) {
+      if (!softFace(entry.face)) continue;
+      let overlap=false,valid=true;
+      for (const other of group) {
+        if (other.face===entry.face) continue;
+        if (Math.min(entry.end,other.end)-Math.max(entry.start,other.start)<=1e-4) continue;
+        overlap=true;
+        if (!samePlane(entry.face,other.face)||!related(entry.face,other.face)) {
+          valid=false;
+          break;
+        }
+      }
+      if (!overlap||!valid) continue;
+      if (!entry.face.hiddenEdgeIndices) entry.face.hiddenEdgeIndices=new Set();
+      entry.face.hiddenEdgeIndices.add(entry.index);
+    }
+  }
 }
 
 function orderFaces(faces) {
@@ -5427,6 +5519,7 @@ function draw() {
         const world=face.world;
         for (let i=0;i<face.points.length;i++) {
           if (face.edges && !face.edges[i]) continue;
+          if (face.hiddenEdgeIndices?.has(i)) continue;
           const next=(i+1)%face.points.length;
           if (pocketRim.size&&world.length===face.points.length&&
               pocketRim.has(segmentKey(world[i],world[next]))) continue;
@@ -5954,6 +6047,7 @@ function infer(point, elevation, excluded = new Set(), accept) {
     const count=face.world.length;
     for (let i=0;i<(count===2 ? 1 : count);i++) {
       if (face.edges && !face.edges[i]) continue;
+      if (face.hiddenEdgeIndices?.has(i)) continue;
       const next=(i+1)%count, a=face.world[i], b=face.world[next];
       const p=face.points[i], q=face.points[next], dx=q[0]-p[0], dy=q[1]-p[1];
       const owner=face.object.id;
