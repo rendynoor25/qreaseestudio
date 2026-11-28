@@ -959,11 +959,18 @@ function setTool(tool) {
 }
 setTool('select');
 
+function updateRightDock() {
+  const workspace=$('#workspace');
+  const rightOpen=!$('#inspector').hidden||!$('#comments-panel').hidden||!$('#sections-panel').hidden;
+  workspace.classList.toggle('right-open',rightOpen);
+  workspace.classList.toggle('inspector-open',!$('#inspector').hidden);
+}
 function panel(name,open) {
   const element=$('#'+(name==='objects'?'object-panel':'inspector'));
   const button=$('#'+(name==='objects'?'browser-toggle':'inspector-toggle'));
   element.hidden=!open;
-  $('#workspace').classList.toggle(name==='objects'?'objects-open':'inspector-open',open);
+  if (name==='objects') $('#workspace').classList.toggle('objects-open',open);
+  updateRightDock();
   button.setAttribute('aria-expanded',String(open));
   redraw();
 }
@@ -978,10 +985,14 @@ function resizePanel(kind,value) {
   const rail=kind==='rail';
   const minimum=rail?52:220;
   const maximum=rail?140:480;
+  const rightOpen=!$('#inspector').hidden||!$('#comments-panel').hidden||!$('#sections-panel').hidden;
   const reserved=rail
-    ? ($('#object-panel').hidden?0:225)+($('#inspector').hidden?0:inspectorWidth)
+    ? ($('#object-panel').hidden?0:225)+(rightOpen?inspectorWidth:0)
     : railWidth+($('#object-panel').hidden?0:225);
-  const limit=Math.max(minimum,Math.min(maximum,workspace.clientWidth-reserved-260));
+  const available=workspace.clientWidth-reserved-260;
+  const limit=workspace.clientWidth>0
+    ? Math.max(minimum,Math.min(maximum,available))
+    : maximum;
   const width=clamp(Math.round(value),minimum,limit);
   if (rail) railWidth=width;
   else inspectorWidth=width;
@@ -1266,7 +1277,7 @@ function mode(layout) {
   if (layout) {
     $('#layout-side-properties').append($('#sheet-form'));
     $('#inspector').hidden=true;
-    $('#workspace').classList.remove('inspector-open');
+    updateRightDock();
     $('#inspector-toggle').setAttribute('aria-expanded','false');
     drawSheet();
   } else {
@@ -2649,6 +2660,7 @@ function toggleSections(force) {
     $('#comments-toggle').setAttribute('aria-expanded','false');
     renderSections();
   }
+  updateRightDock();
 }
 
 /** @param {QreaseeSectionPlane} section @param {Partial<QreaseeSectionPlane>} changes */
@@ -3107,6 +3119,7 @@ function toggleComments(force) {
     $('#sections-toggle').setAttribute('aria-expanded','false');
     renderComments();
   }
+  updateRightDock();
 }
 
 /** @param {number} clientX @param {number} clientY */
