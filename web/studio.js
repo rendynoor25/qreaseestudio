@@ -4389,7 +4389,7 @@ function trimEdgeLines(segments) {
  * Walls created against the edge of a solid duplicate the adjacent face.
  * Remove those wall pieces and trim the adjacent face and its edge lines.
  */
-function trimAdjacentWalls(face,walls,excludedIds) {
+function trimAdjacentWalls(face,walls,excludedIds,skipLines=false) {
   const removed=[],added=[],kept=[],cuts=[];
   const used=new Set(excludedIds||[]);
   for (const wall of walls) {
@@ -4416,7 +4416,7 @@ function trimAdjacentWalls(face,walls,excludedIds) {
       soft_edges:true}));
     cuts.push(...boundaryOverlapSegments(best,wall));
   }
-  const lineTrim=trimEdgeLines(cuts);
+  const lineTrim=skipLines?{removed:[],added:[]}:trimEdgeLines(cuts);
   removed.push(...lineTrim.removed);
   added.push(...lineTrim.added);
   return {removed,added,walls:kept};
@@ -4478,6 +4478,38 @@ function restoreAdjacentWalls(restored,oldWalls,newWalls,restoreLines) {
   return added;
 }
 
+/** Preview during an opening pull: hide the old opening geometry and show a
+ *  flat face plus rebuilt walls at the target depth so the previous face
+ *  vanishes immediately.
+ *  @param {QreaseeObject} before @param {QreaseeObject} after
+ *  @returns {{hidden: Set<string>, update: QreaseeObject, extra: QreaseeObject[]}|null} */
+function pullPreview(before,after) {
+  if (!(before.solid_id && before.opening_id &&
+      ['top','side','pocket'].includes(before.surface_role))) return null;
+  const normal=surfaceNormal(before);
+  const moved=after.x!==before.x||after.y!==before.y||after.z!==before.z;
+  const amount=moved
+    ? dotPoint([after.x-before.x,after.y-before.y,after.z-before.z],normal)
+    : after.height;
+  if (before.surface_role==='side' && amount>.001) return null;
+  const origin=before.opening_origin??surfaceCenter(before);
+  const base=surfaceCenter(after);
+  const target=moved
+    ? base
+    : base.map((value,index)=>value+normal[index]*after.height);
+  const targetOffset=dotPoint(normal,target.map((value,index)=>value-origin[index]));
+  const point=targetOffset>=-.001?origin:target;
+  const flat={...after,x:point[0],y:point[1],z:point[2],height:0};
+  const extra=targetOffset>=-.001?[]:trimAdjacentWalls(flat,
+    connectionFaces(flat,origin,before.solid_id,before.opening_id,origin),
+    new Set([before.id,flat.id]),true).walls;
+  const hidden=new Set();
+  for (const item of objects())
+    if (item.id!==before.id && item.opening_id && item.opening_id===before.opening_id)
+      hidden.add(item.id);
+  return {hidden,update:flat,extra};
+}
+
 function openingHostPieces(face,origin) {
   const normal=surfaceNormal(face),offset=dotPoint(normal,origin);
   return objects().filter(item=>item.id!==face.id && item.solid_id===face.solid_id &&
@@ -4500,8 +4532,7 @@ function cutOpening(face,bottom,origin) {
   ]));
   return batch(
     uniqueObjects([face,bottom,...oldOpening,...hostPieces,...trim.removed]),
-    uniqueObjects([...pieces,...trim.walls,...trim.added,
-      ...hostPieces.map(item=>({...item,hide_edges:true}))]),[]);
+    uniqueObjects([...pieces,...trim.walls,...trim.added,...hostPieces]),[]);
 }
 
 function pocketOpening(face,bottom,target,origin) {
@@ -4512,7 +4543,7 @@ function pocketOpening(face,bottom,target,origin) {
   const hostPieces=openingHostPieces(face,origin);
   if (offset>=-.001) {
     const restored={...face,x:origin[0],y:origin[1],z:origin[2],height:0,
-      surface_role:face.wall_axis?'side':'top'};
+      surface_role:face.wall_axis?'side':'top',opening_id:null,opening_origin:null};
     const oldWalls=connectionFaces(face,origin,face.solid_id,face.opening_id,origin);
     const patches=restoreAdjacentWalls(restored,oldWalls,[],true);
     return batch(uniqueObjects([face,...oldOpening,...hostPieces]),
@@ -4531,8 +4562,7 @@ function pocketOpening(face,bottom,target,origin) {
   ]));
   return batch(
     uniqueObjects([face,...oldOpening,...hostPieces,...trim.removed]),
-    uniqueObjects([floor,...trim.walls,...trim.added,...patches,
-      ...hostPieces.map(item=>({...item,hide_edges:true}))]),[floor.id]);
+    uniqueObjects([floor,...trim.walls,...trim.added,...patches,...hostPieces]),[floor.id]);
 }
 
 function shellFromCircle(source,extruded) {
@@ -4663,8 +4693,8 @@ function commitPull(before,after) {
           && item.shape==='rectangle' &&
           QreaseeLine.splitRectangle(item,openingProjection(before,item)));
     const base=surfaceCenter(after);
-    const baseOffset=normal.reduce((sum,value,i)=>sum+value*(base[i]-origin[i]),0);
-    const target=baseOffset<-.001?base:base.map((value,i)=>value+normal[i]*after.height);
+    const moved=after.x!==before.x||after.y!==before.y||after.z!==before.z;
+    const target=moved?base:base.map((value,i)=>value+normal[i]*after.height);
     const targetOffset=normal.reduce((sum,value,i)=>sum+value*(target[i]-origin[i]),0);
     if (bottom && (targetOffset<-.001 || before.surface_role==='pocket'))
       return pocketOpening(before,bottom,target,origin);
@@ -5344,26 +5374,37 @@ function hideSoftSeams(faces) {
       const start=dotPoint(direction,a),end=dotPoint(direction,b);
       let group=groups.get(key);
       if (!group) {group=[];groups.set(key,group);}
-      group.push({face,index,start:Math.min(start,end),end:Math.max(start,end)});
+      group.push({face,index,flip:first<0,start:Math.min(start,end),end:Math.max(start,end)});
     }
   }
   for (const group of groups.values()) {
     if (group.length<2) continue;
     for (const entry of group) {
       if (!softFace(entry.face)) continue;
-      let overlap=false,valid=true;
+      const length=entry.end-entry.start;
+      if (length<=1e-4) continue;
+      const ranges=[];
       for (const other of group) {
         if (other.face===entry.face) continue;
-        if (Math.min(entry.end,other.end)-Math.max(entry.start,other.start)<=1e-4) continue;
-        overlap=true;
-        if (!samePlane(entry.face,other.face)||!related(entry.face,other.face)) {
-          valid=false;
-          break;
-        }
+        const start=Math.max(entry.start,other.start),end=Math.min(entry.end,other.end);
+        if (end-start<=1e-4) continue;
+        if (!samePlane(entry.face,other.face)||!related(entry.face,other.face)) continue;
+        const from=entry.flip ? (entry.end-end)/length : (start-entry.start)/length;
+        const till=entry.flip ? (entry.end-start)/length : (end-entry.start)/length;
+        ranges.push([from,till]);
       }
-      if (!overlap||!valid) continue;
-      if (!entry.face.hiddenEdgeIndices) entry.face.hiddenEdgeIndices=new Set();
-      entry.face.hiddenEdgeIndices.add(entry.index);
+      if (!ranges.length) continue;
+      ranges.sort((a,b)=>a[0]-b[0]);
+      const merged=[];
+      for (const range of ranges) {
+        const last=merged[merged.length-1];
+        if (last&&range[0]<=last[1]+1e-4) last[1]=Math.max(last[1],range[1]);
+        else merged.push([...range]);
+      }
+      if (!entry.face.edgeHides) entry.face.edgeHides=Array(entry.face.world.length);
+      const current=entry.face.edgeHides[entry.index];
+      if (current) current.push(...merged);
+      else entry.face.edgeHides[entry.index]=merged;
     }
   }
 }
@@ -5685,11 +5726,31 @@ function draw() {
   const pending = state.drawPending;
   if (state.doc) {
     let meshes = state.meshes, objects = state.doc.objects;
-    const updates=drag?.updates || pending?.updates || state.movePending?.updates || state.rotatePending?.updates;
+    let updates=drag?.updates || pending?.updates || state.movePending?.updates || state.rotatePending?.updates;
+    const pullDrag=drag?.tool==='pull'&&drag.object ? drag
+      : pending?.tool==='pull'&&pending.object ? pending : null;
+    let hidden=null,extra=[];
+    if (pullDrag&&updates?.[0]) {
+      const plan=pullPreview(pullDrag.object,updates[0]);
+      if (plan) {updates=[plan.update];hidden=plan.hidden;extra=plan.extra||[];}
+    }
     if (updates) {
       const preview=new Map(updates.map(object=>[object.id,object]));
       meshes=objects.map((object,i)=>preview.has(object.id)?previewMesh(preview.get(object.id)):meshes[i]);
       objects=objects.map(object=>preview.get(object.id)||object);
+    }
+    if (extra.length) {
+      objects=[...objects,...extra];
+      meshes=[...meshes,...extra.map(object=>previewMesh(object))];
+    }
+    if (hidden?.size) {
+      const keep=new Set(updates.map(object=>object.id));
+      const nextMeshes=[],nextObjects=[];
+      objects.forEach((object,i)=>{
+        if (hidden.has(object.id)&&!keep.has(object.id)) return;
+        nextObjects.push(object);nextMeshes.push(meshes[i]);
+      });
+      meshes=nextMeshes;objects=nextObjects;
     }
     const sceneKey=updates?null:JSON.stringify([width,height,camera.yaw,camera.pitch,
       camera.axes,camera.center,camera.x,camera.y,camera.scale,camera.distance,camera.perspective,
@@ -5767,8 +5828,28 @@ function draw() {
           const next=(i+1)%face.points.length;
           if (pocketRim.size&&world.length===face.points.length&&
               pocketRim.has(segmentKey(world[i],world[next]))) continue;
-          ctx.moveTo(...face.points[i].slice(0,2));
-          ctx.lineTo(...face.points[next].slice(0,2));
+          const a=face.points[i],b=face.points[next];
+          const hides=face.edgeHides?.[i];
+          if (!hides?.length) {
+            ctx.moveTo(...a.slice(0,2));
+            ctx.lineTo(...b.slice(0,2));
+            continue;
+          }
+          const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+          let cursor=0;
+          for (const range of hides) {
+            const start=Math.max(0,Math.min(1,range[0]));
+            const finish=Math.max(0,Math.min(1,range[1]));
+            if (start-cursor>1e-4) {
+              ctx.moveTo(...at(cursor));
+              ctx.lineTo(...at(start));
+            }
+            cursor=Math.max(cursor,finish);
+          }
+          if (1-cursor>1e-4) {
+            ctx.moveTo(...at(cursor));
+            ctx.lineTo(...at(1));
+          }
         }
         ctx.stroke();
       }
@@ -6124,34 +6205,46 @@ function pointToPolygonEdge(point,points) {
   return best;
 }
 
-/** @param {QreaseeHit} face @param {{normal: QreaseePoint2}} wall @returns {boolean} */
-function verticalFaceVisible(face,wall) {
-  const point=face.world[0],depth=cameraAxes()[2];
-  if (camera.perspective) {
-    const eye=camera.center.map((value,i)=>value+camera.distance*depth[i]);
-    return wall.normal[0]*(eye[0]-point[0])+wall.normal[1]*(eye[1]-point[1])>1e-5;
-  }
-  return wall.normal[0]*depth[0]+wall.normal[1]*depth[1]>1e-5;
-}
-
 /** @param {QreaseePoint2} point @returns {{face: QreaseeHit|undefined, wall: {origin: QreaseePoint, axis: QreaseePoint2, normal: QreaseePoint2}|null}} */
 function pickRectangleFace(point) {
-  let containing=null,fallback=null;
+  let containing=null,fallback=null,vertex=null;
   for (let index=0;index<state.hits.length;index++) {
     const face=state.hits[index];
     if (face.world.length<3) continue;
     const wall=QreaseeLine.verticalWall(face.world);
-    if (!wall || !verticalFaceVisible(face,wall)) continue;
-    if (contains(point,face.points)) containing={face,wall};
+    if (!wall) continue;
+    const occluded=state.hits.some((other,otherIndex)=>otherIndex>index &&
+      other.world?.length>=3 && contains(point,other.points) &&
+      pointToPolygonEdge(point,other.points)>1.5);
+    if (occluded) continue;
+    if (contains(point,face.points)) containing={face,wall,index};
     const distance=pointToPolygonEdge(point,face.points);
     if (distance<=snapRadius &&
         (!fallback || index>fallback.index ||
           (index===fallback.index && distance<fallback.distance)))
       fallback={face,wall,distance,index};
+    let vertexDistance=Infinity;
+    for (const projected of face.points)
+      vertexDistance=Math.min(vertexDistance,
+        Math.hypot(projected[0]-point[0],projected[1]-point[1]));
+    if (vertexDistance>snapRadius) continue;
+    if (!vertex || vertexDistance<vertex.distance ||
+        (Math.abs(vertexDistance-vertex.distance)<1e-4 && index>vertex.index))
+      vertex={face,wall,distance:vertexDistance,index};
   }
+  if (vertex) return {face:vertex.face,wall:vertex.wall};
   if (containing) return {face:containing.face,wall:containing.wall};
   if (fallback) return {face:fallback.face,wall:fallback.wall};
   return {face:pickFace(point,false),wall:null};
+}
+
+/** @param {{normal: QreaseePoint2, origin: QreaseePoint}} first
+ *  @param {{normal: QreaseePoint2, origin: QreaseePoint}} second @returns {boolean} */
+function sameVerticalPlane(first,second) {
+  const dot=first.normal[0]*second.normal[0]+first.normal[1]*second.normal[1];
+  if (Math.abs(dot)<.9999) return false;
+  return Math.abs((second.origin[0]-first.origin[0])*first.normal[0]+
+    (second.origin[1]-first.origin[1])*first.normal[1])<1e-4;
 }
 
 function orbitPivot(point) {
@@ -6341,6 +6434,20 @@ function drawingPoint(point,elevation,excluded=new Set()) {
 }
 
 function drawingCandidate(drag,point) {
+  if (drag.wall && (drag.tool==='rectangle'||drag.tool==='circle')) {
+    const picked=pickRectangleFace(point);
+    const pickedObject=picked.face?.object;
+    const sameOwner=Boolean(pickedObject)&&
+      (pickedObject.solid_id??null)===(drag.host?.solid_id??null)&&
+      (pickedObject.container?.id??null)===(drag.host?.container?.id??null);
+    if (sameOwner && picked.wall && !sameVerticalPlane(drag.wall,picked.wall) &&
+        contains(point,picked.face.points) &&
+        pointToPolygonEdge(point,picked.face.points)>1.5 &&
+        onVerticalPlane(drag.initial,picked.wall.origin,picked.wall.normal)) {
+      drag.wall=picked.wall;
+      drag.host=pickedObject;
+    }
+  }
   let candidate=drag.wall && (drag.tool==='rectangle'||drag.tool==='circle')
     ? wallDrawingPoint(point,drag.wall,drag.initial)
     : drawingPoint(point,drag.tool==='line'?undefined:drag.initial[2]);

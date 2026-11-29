@@ -224,6 +224,7 @@ interface QreaseeHit {
   section?: boolean;
   hidden?: boolean;
   hiddenEdgeIndices?: Set<number>;
+  edgeHides?: ([number, number][] | undefined)[];
   key: string;
 }
 
