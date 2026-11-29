@@ -511,23 +511,35 @@ async function addLineObject(object) {
   return addObject(object);
 }
 
+/** @param {string} solidId @returns {QreaseePoint|null} */
+function solidCapCenter(solidId) {
+  for (const role of ['bottom','top']) {
+    const caps=objects().filter(item=>item.solid_id===solidId &&
+      item.surface_role===role && item.shape!=='line');
+    if (!caps.length) continue;
+    let x=0,y=0,z=0,total=0;
+    for (const cap of caps) {
+      const weight=Math.max(1e-6,Math.abs(cap.width*cap.depth)||1);
+      x+=cap.x*weight;y+=cap.y*weight;z+=cap.z*weight;total+=weight;
+    }
+    return [x/total,y/total,z/total];
+  }
+  return null;
+}
+
 /** @param {QreaseeObject} object @returns {QreaseePoint} */
 function surfaceNormal(object) {
   if (object.solid_id && object.surface_role==='side') {
-    const bottom=objects().find(item=>item.solid_id===object.solid_id &&
-      item.surface_role==='bottom' && item.shape==='rectangle');
-    const top=objects().find(item=>item.solid_id===object.solid_id &&
-      item.surface_role==='top' && item.shape==='rectangle');
-    if (bottom && top) {
-      const {u,v,n}=faceFrame(bottom);
-      const center=[(bottom.x+top.x)/2,(bottom.y+top.y)/2,(bottom.z+top.z)/2];
-      const offset=[object.x-center[0],object.y-center[1],object.z-center[2]];
-      const axes=[u,v,n];
-      let index=0;
-      for (let i=1;i<3;i++) if (Math.abs(dotPoint(offset,axes[i]))>Math.abs(dotPoint(offset,axes[index]))) index=i;
-      const side=dotPoint(offset,axes[index]);
-      if (Math.abs(side)>1e-6) return /** @type {QreaseePoint} */ (axes[index].map(value=>Math.sign(side)*value));
-    }
+    let normal;
+    if (object.plane_u && object.plane_v) {
+      const [u,v]=[object.plane_u,object.plane_v];
+      normal=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    } else normal=[...faceFrame(object).n];
+    const center=solidCapCenter(object.solid_id);
+    if (center && dotPoint(normal,[object.x-center[0],object.y-center[1],
+        object.z-center[2]])<0)
+      normal=normal.map(value=>-value);
+    return /** @type {QreaseePoint} */ (normal);
   }
   if (object.plane_u && object.plane_v) {
     const [u,v]=[object.plane_u,object.plane_v];
