@@ -900,6 +900,7 @@ function draw() {
     ctx.fillText(name,x+15,y+22);
   }
   drawCommentPins();
+  drawScaleTool();
   drawAxes();
 }
 
@@ -1324,6 +1325,366 @@ function shapePreview(drag,b) {
   return null;
 }
 
+const SCALE_EPS=1e-5;
+let scaleBoxCache={key:null,bounds:null,grips:[],sources:[]};
+let scaleScreenGrips=[];
+let scaleHoverKey=null;
+
+/** @returns {QreaseeObject[]|null} */
+function scaleSources() {
+  /** @type {Map<string,QreaseeObject>} */
+  const collected=new Map();
+  const add=object=>{
+    if (!object||collected.has(object.id)) return;
+    collected.set(object.id,object);
+    for (const child of members(object.id)) add(child);
+  };
+  for (const id of state.selected) {
+    const group=members(id);
+    if (group.length) {
+      for (const object of group) add(object);
+    } else {
+      const object=objects().find(item=>item.id===id);
+      if (object) add(object);
+    }
+  }
+  const sources=[...collected.values()];
+  return sources.some(object=>object.container?.definition)?null:sources;
+}
+
+function scaleBoundsFor(sources) {
+  if (!sources?.length) return null;
+  const points=[];
+  for (const object of sources) {
+    const mesh=previewMesh(object);
+    if (!mesh?.vertices) continue;
+    for (const point of mesh.vertices)
+      if (point.every(Number.isFinite)) points.push(point);
+  }
+  return points.length?bounds(points):null;
+}
+
+function scaleGripAxes(point,box) {
+  return [0,1,2].map(axis=>{
+    const extent=box.max[axis]-box.min[axis];
+    return extent>SCALE_EPS&&(Math.abs(point[axis]-box.min[axis])<SCALE_EPS||
+      Math.abs(point[axis]-box.max[axis])<SCALE_EPS);
+  });
+}
+
+function buildScaleGrips(box) {
+  if (!box) return [];
+  const {min,max}=box;
+  const middle=min.map((value,axis)=>(value+max[axis])/2);
+  const unique=new Map();
+  const add=(point,type,priority)=>{
+    const axes=scaleGripAxes(point,box);
+    if (!axes.some(Boolean)) return;
+    const key=point.map(value=>Math.round(value*10000)).join(',');
+    const existing=unique.get(key);
+    if (existing&&existing.priority>=priority) return;
+    unique.set(key,{point,axes,type,priority,key});
+  };
+  for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++)
+    add([x?max[0]:min[0],y?max[1]:min[1],z?max[2]:min[2]],'corner',3);
+  for (let centered=0;centered<3;centered++) {
+    const others=[0,1,2].filter(axis=>axis!==centered);
+    for (let a=0;a<2;a++) for (let b=0;b<2;b++) {
+      const point=[...middle];
+      point[others[0]]=a?max[others[0]]:min[others[0]];
+      point[others[1]]=b?max[others[1]]:min[others[1]];
+      add(point,'edge',2);
+    }
+  }
+  for (let axis=0;axis<3;axis++) for (let side=0;side<2;side++) {
+    const point=[...middle];
+    point[axis]=side?max[axis]:min[axis];
+    add(point,'face',1);
+  }
+  return [...unique.values()];
+}
+
+function scaleCacheKey() {
+  return (state.doc?.revision??-1)+'|'+(state.inside||'')+'|'+
+    [...state.selected].sort().join(',');
+}
+
+function currentScaleBox() {
+  if (state.drag?.tool==='scale') {
+    const sources=state.drag.updates||state.drag.sources;
+    const box=scaleBoundsFor(sources);
+    return {sources,bounds:box,grips:buildScaleGrips(box)};
+  }
+  const key=scaleCacheKey();
+  if (scaleBoxCache.key!==key) {
+    const sources=scaleSources();
+    const box=sources?.length?scaleBoundsFor(sources):null;
+    scaleBoxCache={key,bounds:box,grips:buildScaleGrips(box),sources:sources||[]};
+  }
+  return scaleBoxCache;
+}
+
+function refreshScaleScreenGrips() {
+  const box=currentScaleBox();
+  scaleScreenGrips=[];
+  for (const grip of box.grips||[]) {
+    const screen=stagePoint(grip.point);
+    if (Number.isFinite(screen[0])&&Number.isFinite(screen[1]))
+      scaleScreenGrips.push({...grip,screen});
+  }
+  return box;
+}
+
+function scaleGripAt(point) {
+  let best=null,distance=9;
+  for (const grip of scaleScreenGrips) {
+    const candidate=Math.hypot(point[0]-grip.screen[0],point[1]-grip.screen[1]);
+    if (candidate<=distance) {best=grip;distance=candidate;}
+  }
+  return best;
+}
+
+function scaleAnchorFor(grip,box,ctrl,uniform) {
+  const center=box.min.map((value,axis)=>(value+box.max[axis])/2);
+  const anchor=[...grip.point];
+  for (let axis=0;axis<3;axis++) {
+    const extent=box.max[axis]-box.min[axis];
+    if (extent<=SCALE_EPS||(!uniform&&!grip.axes[axis])) continue;
+    if (ctrl) anchor[axis]=center[axis];
+    else if (Math.abs(grip.point[axis]-box.min[axis])<SCALE_EPS) anchor[axis]=box.max[axis];
+    else if (Math.abs(grip.point[axis]-box.max[axis])<SCALE_EPS) anchor[axis]=box.min[axis];
+    else anchor[axis]=center[axis];
+  }
+  return anchor;
+}
+
+function scaleFactorsFor(drag,pointer,ctrl,shift) {
+  const {grip,bounds:box}=drag;
+  const anchor=scaleAnchorFor(grip,box,ctrl,shift);
+  const factors=[1,1,1],weights=[0,0,0];
+  const origin=stagePoint(grip.point);
+  let bestAxis=-1,bestWeight=0;
+  for (let axis=0;axis<3;axis++) {
+    const extent=box.max[axis]-box.min[axis];
+    if (extent<=SCALE_EPS||(!shift&&!grip.axes[axis])) continue;
+    const base=grip.point[axis]-anchor[axis];
+    if (Math.abs(base)<1e-6) continue;
+    const probe=Math.max(.001,extent*.25);
+    const probePoint=/** @type {QreaseePoint} */ ([...grip.point]);
+    probePoint[axis]+=probe;
+    const projected=stagePoint(probePoint);
+    if (!Number.isFinite(projected[0])||!Number.isFinite(projected[1])) continue;
+    const dx=projected[0]-origin[0],dy=projected[1]-origin[1];
+    const pixels=Math.hypot(dx,dy);
+    if (pixels<.6) continue;
+    const along=((pointer[0]-drag.start[0])*dx+(pointer[1]-drag.start[1])*dy)/pixels;
+    const world=along/(pixels/probe);
+    factors[axis]=clamp(1+world/base,.01,100);
+    weights[axis]=pixels*Math.abs(base);
+    if (weights[axis]>bestWeight) {bestAxis=axis;bestWeight=weights[axis];}
+  }
+  let display=bestAxis>=0?factors[bestAxis]:1;
+  if (shift) {
+    let total=0,weight=0;
+    for (let axis=0;axis<3;axis++) {
+      if (weights[axis]<=0) continue;
+      total+=factors[axis]*weights[axis];
+      weight+=weights[axis];
+    }
+    const uniform=weight>0?clamp(total/weight,.01,100):1;
+    for (let axis=0;axis<3;axis++)
+      factors[axis]=box.max[axis]-box.min[axis]>SCALE_EPS?uniform:1;
+    display=uniform;
+  }
+  return {factors,anchor,display};
+}
+
+function objectLocalAxes(object) {
+  const angle=object.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
+  if (object.wall_axis) {
+    const [x,y]=object.wall_axis;
+    const u=[x*cos-y*sin,x*sin+y*cos,0];
+    return {u,v:[0,0,1],n:[u[1],-u[0],0]};
+  }
+  if (object.plane_u&&object.plane_v) {
+    const u=object.plane_u,v=object.plane_v;
+    return {u,v,n:[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]};
+  }
+  return {u:[cos,sin,0],v:[-sin,cos,0],n:[0,0,1]};
+}
+
+function scaleObject(object,anchor,factors) {
+  const [sx,sy,sz]=factors;
+  const scaled={...object,
+    x:anchor[0]+(object.x-anchor[0])*sx,
+    y:anchor[1]+(object.y-anchor[1])*sy,
+    z:anchor[2]+(object.z-anchor[2])*sz};
+  if (object.shape==='line') {
+    scaled.width=object.width*sx;
+    scaled.depth=object.depth*sy;
+    scaled.height=object.height*sz;
+    return scaled;
+  }
+  const axes=objectLocalAxes(object);
+  const stretch=axis=>Math.hypot(axis[0]*sx,axis[1]*sy,axis[2]*sz);
+  scaled.width=Math.max(.001,object.width*stretch(axes.u));
+  scaled.depth=Math.max(.001,object.depth*stretch(axes.v));
+  scaled.height=object.height*stretch(axes.n);
+  return scaled;
+}
+
+function startScaleDrag(grip,start) {
+  if (state.busy) return false;
+  const sources=scaleSources();
+  if (!sources?.length) {showStatus('Pilih objek atau Group terlebih dahulu.');return false;}
+  const box=scaleBoundsFor(sources);
+  if (!box) return false;
+  const match=buildScaleGrips(box).find(item=>item.key===grip.key);
+  if (!match) return false;
+  state.drag={tool:'scale',start,object:sources[0],sources,bounds:box,grip:match,
+    anchor:scaleAnchorFor(match,box,false,false),factors:[1,1,1],displayFactor:1,
+    modifiers:{ctrl:false,shift:false},updates:null};
+  scaleHoverKey=null;
+  $('#line-length').value='';
+  showStatus('Skala · tentang titik lawan · Ctrl = pusat · Shift = seragam');
+  redraw();
+  return true;
+}
+
+function updateScaleDrag(drag,pointer,ctrl,shift) {
+  drag.modifiers={ctrl,shift};
+  const result=scaleFactorsFor(drag,pointer,ctrl,shift);
+  drag.anchor=result.anchor;
+  drag.factors=result.factors;
+  drag.displayFactor=result.display;
+  drag.updates=drag.sources.map(object=>scaleObject(object,result.anchor,result.factors));
+  if (document.activeElement!==$('#line-length'))
+    $('#line-length').value=result.display.toFixed(2);
+  showStatus('Skala '+result.display.toFixed(2)+
+    (ctrl?' · tentang pusat':' · tentang titik lawan')+(shift?' · seragam':''));
+}
+
+function applyScaleTypedFactor(factor) {
+  const drag=state.drag;
+  if (!drag||drag.tool!=='scale'||!(factor>0)) return;
+  const shift=Boolean(drag.modifiers?.shift),ctrl=Boolean(drag.modifiers?.ctrl);
+  const anchor=scaleAnchorFor(drag.grip,drag.bounds,ctrl,shift);
+  const factors=[1,1,1];
+  for (let axis=0;axis<3;axis++) {
+    if (drag.bounds.max[axis]-drag.bounds.min[axis]<=SCALE_EPS) continue;
+    if (shift||drag.grip.axes[axis]) factors[axis]=factor;
+  }
+  drag.anchor=anchor;
+  drag.factors=factors;
+  drag.displayFactor=factor;
+  drag.updates=drag.sources.map(object=>scaleObject(object,anchor,factors));
+  if (document.activeElement!==$('#line-length'))
+    $('#line-length').value=String(factor);
+  showStatus('Skala '+factor.toFixed(2)+' · tekan Enter untuk menerapkan');
+}
+
+function commitScaleDrag(drag) {
+  $('#line-length').value='';
+  if (state.busy) {showStatus('Tunggu penyimpanan selesai.');return;}
+  if (!drag?.updates) {showStatus('Tarik pegangan kotak skala terlebih dahulu.');return;}
+  const changed=drag.updates.some((object,index)=>
+    JSON.stringify(object)!==JSON.stringify(drag.sources[index]));
+  if (!changed) {showStatus('Skala tidak berubah.');return;}
+  const selection=[...state.selected],display=drag.displayFactor||1;
+  batch(drag.sources,drag.updates,selection).then(saved=>{
+    if (saved) {
+      showStatus('Skala '+display.toFixed(2)+' diterapkan.');
+      if (typeof scheduleThumbnailCapture==='function') scheduleThumbnailCapture();
+    }
+  });
+  redraw();
+}
+
+function drawScaleTool() {
+  if (state.tool!=='scale'||state.layout||!state.doc) {
+    scaleHoverKey=null;
+    scaleScreenGrips=[];
+    return;
+  }
+  const data=currentScaleBox();
+  if (!data.bounds||!data.grips.length) {
+    scaleHoverKey=null;
+    scaleScreenGrips=[];
+    return;
+  }
+  const {min,max}=data.bounds;
+  const corners=[];
+  for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++)
+    corners.push(stagePoint([x?max[0]:min[0],y?max[1]:min[1],z?max[2]:min[2]]));
+  const cornerIndex=(x,y,z)=>x*4+y*2+z;
+  const dark=document.body.dataset.theme!=='light';
+  ctx.save();
+  ctx.strokeStyle=dark?'#f2bd50':'#c98716';
+  ctx.lineWidth=1.6;
+  ctx.beginPath();
+  for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++) {
+    for (const [dx,dy,dz] of [[1,0,0],[0,1,0],[0,0,1]]) {
+      if (x+dx>1||y+dy>1||z+dz>1) continue;
+      const a=corners[cornerIndex(x,y,z)],b=corners[cornerIndex(x+dx,y+dy,z+dz)];
+      if (!Number.isFinite(a[0])||!Number.isFinite(b[0])) continue;
+      ctx.moveTo(a[0],a[1]);
+      ctx.lineTo(b[0],b[1]);
+    }
+  }
+  ctx.stroke();
+  scaleScreenGrips=[];
+  const anchor=state.drag?.tool==='scale'?state.drag.anchor:null;
+  for (const grip of data.grips) {
+    const screen=stagePoint(grip.point);
+    if (!Number.isFinite(screen[0])||!Number.isFinite(screen[1])) continue;
+    scaleScreenGrips.push({...grip,screen});
+    const hovered=!state.drag&&scaleHoverKey===grip.key;
+    const fixed=anchor&&Math.abs(anchor[0]-grip.point[0])<1e-4&&
+      Math.abs(anchor[1]-grip.point[1])<1e-4&&Math.abs(anchor[2]-grip.point[2])<1e-4;
+    const size=hovered||fixed?9:7;
+    ctx.fillStyle=fixed||hovered?'#e75d4d':'#63d48e';
+    ctx.strokeStyle=fixed||hovered?'#ffd8cd':'#17342c';
+    ctx.lineWidth=1.2;
+    ctx.beginPath();
+    ctx.rect(screen[0]-size/2,screen[1]-size/2,size,size);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (anchor) {
+    const screen=stagePoint(anchor);
+    if (Number.isFinite(screen[0])) {
+      ctx.beginPath();
+      ctx.arc(screen[0],screen[1],5,0,Math.PI*2);
+      ctx.fillStyle='#e75d4d';
+      ctx.fill();
+      ctx.strokeStyle='#ffd8cd';
+      ctx.stroke();
+    }
+  }
+  if (!state.drag&&scaleHoverKey) {
+    const grip=scaleScreenGrips.find(item=>item.key===scaleHoverKey);
+    if (grip) {
+      const names=[0,1,2].filter(axis=>grip.axes[axis]).map(axis=>['X','Y','Z'][axis]);
+      const label=t('Skala')+' '+(names.join(' · ')||'');
+      ctx.font='11px Segoe UI, sans-serif';
+      const width=ctx.measureText(label).width+14;
+      const x=clamp(grip.screen[0]+14,8,canvas.clientWidth-width-8);
+      const y=clamp(grip.screen[1]-32,8,canvas.clientHeight-30);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x,y,width,22,6);
+      else ctx.rect(x,y,width,22);
+      ctx.fillStyle='#0e171bdc';
+      ctx.fill();
+      ctx.strokeStyle='#5b6c76';
+      ctx.lineWidth=1;
+      ctx.stroke();
+      ctx.fillStyle='#f2f7fa';
+      ctx.fillText(label,x+7,y+15);
+    }
+  }
+  ctx.restore();
+}
+
 function pullChange(drag,point) {
   const size=measurement('pull');
   if (size?.invalid) return null;
@@ -1433,6 +1794,32 @@ canvas.addEventListener('pointerdown',event=>{
   const tool=event.button === 1 ? (event.shiftKey?'pan':'orbit') : event.button === 2 ? 'pan' : state.tool;
   if (!canEditModel() && !['select','orbit','pan','measure'].includes(tool)) {
     showStatus('Akses ini tidak dapat mengubah model.');return;
+  }
+  if (event.button===0 && tool==='scale') {
+    if (state.busy) return;
+    refreshScaleScreenGrips();
+    const grip=scaleGripAt(start);
+    if (grip) {
+      if (startScaleDrag(grip,start)) {
+        state.drag.modifiers={ctrl:event.ctrlKey||event.metaKey,shift:event.shiftKey};
+        canvas.setPointerCapture(event.pointerId);
+      }
+      return;
+    }
+    const picked=pickFace(start,false);
+    if (picked) {
+      const id=targetId(picked.object);
+      if (!state.selected.has(id)) {select(id,false);scaleHoverKey=null;}
+      if (state.selected.size&&scaleSources()===null)
+        showStatus('Untuk Component, gunakan Edit isi sebelum skala.');
+      else
+        showStatus('Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.');
+      redraw();
+      return;
+    }
+    if (state.selected.size) select(null);
+    showStatus('Pilih objek atau Group, lalu tarik pegangan skala.');
+    return;
   }
   if (event.button===0 && tool==='select') {
     const pin=commentPinAt(start);
@@ -1659,22 +2046,7 @@ canvas.addEventListener('pointerdown',event=>{
       redraw();
       return;
     }
-    if (tool==='scale') {
-      const id=targetId(object);
-      const group=members(id);
-      const sources=group.length?group:object?[object]:[];
-      if (!sources.length || (group.length && group[0].container.definition)) {
-        showStatus('Pilih objek atau Group. Untuk Component, gunakan Edit isi.');
-        return;
-      }
-      const pivot=[sources.reduce((sum,item)=>sum+item.x,0)/sources.length,
-        sources.reduce((sum,item)=>sum+item.y,0)/sources.length];
-      const initial=ground(start,object.z);
-      const radius=initial && Math.hypot(initial[0]-pivot[0],initial[1]-pivot[1]);
-      if (!radius || radius<.01) { showStatus('Mulai tarik di luar pusat objek.'); return; }
-      select(id);
-      state.drag={tool,start,object,sources,pivot,radius,elevation:object.z};
-    } else if (tool==='pull') {
+    if (tool==='pull') {
       if (!object || (!face.top && !object.wall_axis && !object.plane_u)) {
         showStatus('Pilih bidang yang akan ditarik.');
         return;
@@ -1739,6 +2111,11 @@ canvas.addEventListener('pointermove',event=>{
   state.cursor=onGround?{mode:'model',x:round(onGround[0]),y:round(onGround[1]),z:0}:null;
   updateCoordinates();
   let drag=state.drag;
+  if (drag?.tool==='scale') {
+    updateScaleDrag(drag,point,event.ctrlKey||event.metaKey,event.shiftKey);
+    redraw();
+    return;
+  }
   if (!drag && state.linePress &&
       Math.hypot(point[0]-state.linePress.start[0],point[1]-state.linePress.start[1])>4) {
     state.drag={tool:'line',start:state.linePress.start,initial:state.linePress.initial,id:identity()};
@@ -1750,6 +2127,26 @@ canvas.addEventListener('pointermove',event=>{
     state.hoverKey=hovered ? (hovered.smooth ? hovered.object.id : hovered.key) : null;
   } else state.hoverKey=null;
   if (!drag) {
+    if (state.tool==='scale') {
+      refreshScaleScreenGrips();
+      const grip=scaleGripAt(point);
+      const key=grip?.key||null;
+      canvas.style.cursor=grip?'nwse-resize':'default';
+      state.hoverKey=null;
+      if (key!==scaleHoverKey) {
+        scaleHoverKey=key;
+        if (grip) {
+          const names=[0,1,2].filter(axis=>grip.axes[axis]).map(axis=>['X','Y','Z'][axis]);
+          showStatus('Skala '+(names.join(' · ')||'')+' · Ctrl = tentang pusat · Shift = seragam');
+        } else if (state.selected.size) {
+          showStatus('Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.');
+        } else {
+          showStatus('Pilih objek atau Group, lalu tarik pegangan skala.');
+        }
+        redraw();
+      }
+      return;
+    }
     if (state.sectionPending) {
       const pending=state.sectionPending;
       const distance=sectionAxisDistance(point,pending.base,pending.normal);
@@ -1970,17 +2367,6 @@ canvas.addEventListener('pointermove',event=>{
     drag.end=candidate?.world||null;
     state.inference=candidate?.label?candidate:null;
     if (drag.end) showStatus('Klik berikutnya untuk menentukan lengkung busur.');
-  } else if (drag.tool==='scale') {
-    const end=ground(point,drag.elevation);
-    if (!end) { drag.updates=null;redraw();return; }
-    const ratio=clamp(Math.hypot(end[0]-drag.pivot[0],end[1]-drag.pivot[1])/drag.radius,.01,100);
-    const factor=state.snapping?Math.max(.05,snap(ratio,.05)):ratio;
-    drag.updates=drag.sources.map(object=>({...object,
-      x:drag.pivot[0]+(object.x-drag.pivot[0])*factor,
-      y:drag.pivot[1]+(object.y-drag.pivot[1])*factor,
-      width:object.width*factor,depth:object.depth*factor,height:object.height*factor
-    }));
-    showStatus('Skala '+factor.toFixed(2)+'×');
   } else if (drag.tool==='rotate') {
     const end=ground(point,drag.pivot[2]);
     if (!end) { drag.updates=null;redraw();return; }
@@ -2047,6 +2433,12 @@ canvas.addEventListener('pointerup',()=>{
   const drag=state.drag;
   state.drag=null;
   if (state.cursor) delete state.cursor.line;
+  if (drag?.tool==='scale') {
+    commitScaleDrag(drag);
+    state.inference=null;
+    redraw();
+    return;
+  }
   if (drag?.tool==='section-move') {
     if (drag.moved) {
       const after={...drag.section,origin:roundPoint(drag.origin)};
@@ -2112,7 +2504,7 @@ canvas.addEventListener('pointerup',()=>{
         : 'Masukkan ukuran bila perlu, lalu klik arah pada kanvas.');
     }
   } else if (drag?.updates && drag.updates.some((object,i)=>JSON.stringify(object)!==JSON.stringify(drag.sources[i]))) {
-    if (['move','rotate','scale'].includes(drag.tool) && targetId(drag.object)!==drag.object.id) {
+    if (['move','rotate'].includes(drag.tool) && targetId(drag.object)!==drag.object.id) {
       batch(drag.sources,drag.updates,[targetId(drag.object)]);
     } else if (drag.tool==='pull') commitPull(drag.object,drag.updates[0]);
     else edit(drag.object,drag.updates[0]);
@@ -2130,6 +2522,12 @@ canvas.addEventListener('pointerup',()=>{
 canvas.addEventListener('lostpointercapture',()=>{
   if (state.drag || state.linePress) {
     state.drag=null; state.linePress=null; sectionDragPreview=null; redraw();
+  }
+});
+canvas.addEventListener('pointerleave',()=>{
+  if (state.tool==='scale'&&!state.drag&&scaleHoverKey) {
+    scaleHoverKey=null;
+    redraw();
   }
 });
 window.addEventListener('keydown',event=>{
@@ -2193,10 +2591,12 @@ window.addEventListener('keydown',event=>{
   }
   if (buttonFocus && !/^[a-z]$/i.test(event.key)) return;
   if ((['line','rectangle','circle','arc','pull'].includes(state.tool) ||
+      (state.tool==='scale'&&state.drag?.tool==='scale') ||
       (state.tool==='rotate'&&state.rotatePending) ||
       (state.tool==='offset'&&state.offsetPending)) && !state.layout &&
       !event.ctrlKey && !event.metaKey && !event.altKey) {
-    const pattern=state.tool==='rotate'?/^[0-9.\-]$/:/^[0-9.,;xX.]$/;
+    const pattern=state.tool==='rotate'?/^[0-9.\-]$/:
+      state.tool==='scale'?/^[0-9.,]$/:/^[0-9.,;xX.]$/;
     if (pattern.test(event.key)) {
       event.preventDefault();
       const input=$('#line-length');

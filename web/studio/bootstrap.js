@@ -71,7 +71,7 @@ const tools = {
   pull: ['Push/Pull', 'P', 'Klik bidang, ketik jarak, lalu klik arah atas atau bawah'],
   move: ['Pindah', 'M', 'Pilih objek, klik titik awal, lalu klik titik tujuan; snap 3D dan sumbu Z dengan panah Atas/Bawah'],
   rotate: ['Rotate', '', 'Klik pusat rotasi, lalu tentukan sudut; ketik angka lalu Enter untuk presisi'],
-  scale: ['Skala', 'S', 'Tarik dari objek untuk mengubah ukurannya secara proporsional'],
+  scale: ['Skala', 'S', 'Tarik pegangan kotak skala; Ctrl = tentang pusat, Shift = seragam; ketik faktor lalu Enter'],
   erase: ['Penghapus', 'E', 'Klik objek untuk menghapus; Ctrl+Z untuk mengurungkan'],
   measure: ['Ukur', 'T', 'Klik titik awal, lalu gerakkan kursor untuk membaca jarak sampai titik akhir'],
   section: ['Bidang potong', 'X', 'Klik bidang untuk menempatkan potongan; geser sepanjang normal lalu klik lagi'],
@@ -276,15 +276,20 @@ function setTool(tool) {
     state.hoverKey=null;
     state.inference=null;
   }
-  const measured=['line','rectangle','circle','arc','pull','rotate','offset'].includes(tool);
+  const measured=['line','rectangle','circle','arc','pull','rotate','offset','scale'].includes(tool);
   $('#line-length-control').hidden=!measured;
-  $('#measure-label').textContent={line:'Panjang',rectangle:'X × Y',circle:'Radius',arc:'Radius, sudut',pull:'Jarak',rotate:'Sudut',offset:'Jarak'}[tool]||'Ukuran';
-  $('#line-length').placeholder={rectangle:'2 x 3',arc:'2, 90',rotate:'30',offset:'1'}[tool]||'0';
+  $('#measure-label').textContent={line:'Panjang',rectangle:'X × Y',circle:'Radius',arc:'Radius, sudut',pull:'Jarak',rotate:'Sudut',offset:'Jarak',scale:'Skala'}[tool]||'Ukuran';
+  $('#line-length').placeholder={rectangle:'2 x 3',arc:'2, 90',rotate:'30',offset:'1',scale:'1.5'}[tool]||'0';
   $('#line-length').inputMode=tool==='rectangle'||tool==='arc'?'text':'decimal';
-  $('#line-length').min=tool==='rotate'?'-360':'0.001';
-  $('#line-unit').textContent=tool==='rotate'?'°':displayUnit;
+  $('#line-length').min=tool==='rotate'?'-360':tool==='scale'?'0.01':'0.001';
+  $('#line-unit').textContent=tool==='rotate'?'°':tool==='scale'?'×':displayUnit;
   $('#measure-preview').textContent='';
   $('#tool-hint').textContent = tools[tool][2];
+  if (tool==='scale') {
+    if (!state.selected.size) showStatus('Pilih objek atau Group, lalu tarik pegangan skala.');
+    else if (scaleSources()===null) showStatus('Untuk Component, gunakan Edit isi sebelum skala.');
+    else showStatus('Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.');
+  }
   canvas.dataset.tool = tool;
   document.querySelectorAll('[data-tool].icon-button').forEach(
     /** @param {HTMLElement} button */ button => {
@@ -292,6 +297,7 @@ function setTool(tool) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
+  redraw();
 }
 setTool('select');
 
@@ -410,6 +416,10 @@ function measurement(tool=state.tool) {
     const angle=Number(raw.replace(',','.'));
     return Number.isFinite(angle)?{primary:angle}:{invalid:true};
   }
+  if (tool==='scale') {
+    const factor=Number(raw.replace(',','.'));
+    return Number.isFinite(factor)&&factor>0?{primary:factor}:{invalid:true};
+  }
   const pair=tool==='rectangle' || tool==='arc';
   const parts=pair ? raw.split(/\s*[xX,;]\s*|\s+/).filter(Boolean) : [raw.replace(',','.')];
   const first=Number(parts[0]),second=Number(parts[1]);
@@ -505,6 +515,12 @@ function applyLineLength() {
   showStatus('Ukuran siap. Klik arah di kanvas untuk membuat objek.');
 }
 $('#line-length').addEventListener('input',()=>{
+  if (state.drag?.tool==='scale') {
+    const size=measurement('scale');
+    if (size&&!size.invalid) applyScaleTypedFactor(size.primary);
+    redraw();
+    return;
+  }
   if (state.rotatePending) {
     const size=measurement('rotate');
     if (size && !size.invalid) updateRotatePreview(state.rotatePending,size.primary);
@@ -542,6 +558,21 @@ $('#line-length').addEventListener('input',()=>{
 $('#line-length').addEventListener('keydown',event=>{
   if (event.key==='Enter') {
     event.preventDefault();
+    if (state.drag?.tool==='scale') {
+      const size=measurement('scale');
+      if (!size||size.invalid) {measurementError();return;}
+      state.drag.modifiers={ctrl:event.ctrlKey||event.metaKey,shift:event.shiftKey};
+      applyScaleTypedFactor(size.primary);
+      const drag=state.drag;
+      state.drag=null;
+      commitScaleDrag(drag);
+      canvas.focus({preventScroll:true});
+      return;
+    }
+    if (state.tool==='scale') {
+      showStatus('Tarik pegangan kotak skala terlebih dahulu.');
+      return;
+    }
     if (state.rotatePending) applyRotateValue();
     else if (state.offsetPending) applyOffsetValue();
     else applyLineLength();
@@ -597,7 +628,7 @@ function mode(layout) {
   state.movePending = null;
   state.rotatePending = null;
   state.offsetPending = null;
-  $('#line-length-control').hidden=layout || !['line','rectangle','circle','arc','pull','rotate','offset'].includes(state.tool);
+  $('#line-length-control').hidden=layout || !['line','rectangle','circle','arc','pull','rotate','offset','scale'].includes(state.tool);
   $('#line-length').value='';
   for (const id of ['stage','tree','inspector']) {
     $('#model-' + id).hidden = layout;
@@ -1119,7 +1150,7 @@ async function openRoom(createBlank) {
   hideObjectMenu();
   toggleComments(false);
   toggleSections(false);
-  $('#line-length-control').hidden=state.layout || !['line','rectangle','circle','arc','pull','rotate','offset'].includes(state.tool);
+  $('#line-length-control').hidden=state.layout || !['line','rectangle','circle','arc','pull','rotate','offset','scale'].includes(state.tool);
   $('#line-length').value='';
   state.undo = [];
   state.redo = [];

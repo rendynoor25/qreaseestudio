@@ -162,7 +162,18 @@ const UI_EN={
   'Klik bidang, ketik jarak, lalu klik arah atas atau bawah':'Click a face, type a distance, then click up or down',
   'Klik pusat rotasi, lalu tentukan sudut; ketik angka lalu Enter untuk presisi':
     'Click the rotation center, then set an angle; type a number and press Enter for precision',
-  'Tarik dari objek untuk mengubah ukurannya secara proporsional':'Drag from the object to resize it proportionally',
+  'Tarik pegangan kotak skala; Ctrl = tentang pusat, Shift = seragam; ketik faktor lalu Enter':
+    'Drag a scale box grip; Ctrl = about center, Shift = uniform; type a factor and press Enter',
+  'Pilih objek atau Group, lalu tarik pegangan skala.':'Select an object or Group, then drag a scale grip.',
+  'Pilih objek atau Group terlebih dahulu.':'Select an object or Group first.',
+  'Untuk Component, gunakan Edit isi sebelum skala.':'For a Component, use Edit contents before scaling.',
+  'Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.':
+    'Drag a scale box grip. Ctrl = about center, Shift = uniform.',
+  'Tarik pegangan kotak skala terlebih dahulu.':'Drag a scale box grip first.',
+  'Skala tidak berubah.':'Scale did not change.',
+  'Tunggu penyimpanan selesai.':'Wait for saving to finish.',
+  'Skala · tentang titik lawan · Ctrl = pusat · Shift = seragam':
+    'Scale · about opposite point · Ctrl = center · Shift = uniform',
   'Klik objek untuk menghapus; Ctrl+Z untuk mengurungkan':'Click an object to delete it; Ctrl+Z to undo',
   'Klik titik awal, lalu gerakkan kursor untuk membaca jarak sampai titik akhir':
     'Click the start point, then move the cursor to read the distance to the end point',
@@ -461,6 +472,14 @@ const UI_PATTERNS=[
     `${({DENAH:'PLAN',AKSONOMETRI:'AXONOMETRIC','TAMPAK DEPAN':'FRONT ELEVATION','TAMPAK KANAN':'RIGHT ELEVATION'})[match[1]]}${match[2]}`],
   [/^Mengedit view: (.+)$/,match=>`Editing view: ${match[1]}`],
   [/^Akses tautan: (.+)\.$/,match=>`Link access: ${match[1]}.`],
+  [/^Skala ([\d.,]+) · tentang titik lawan · seragam$/,match=>`Scale ${match[1]} · about opposite point · uniform`],
+  [/^Skala ([\d.,]+) · tentang pusat · seragam$/,match=>`Scale ${match[1]} · about center · uniform`],
+  [/^Skala ([\d.,]+) · tentang titik lawan$/,match=>`Scale ${match[1]} · about opposite point`],
+  [/^Skala ([\d.,]+) · tentang pusat$/,match=>`Scale ${match[1]} · about center`],
+  [/^Skala ([\d.,]+) diterapkan\.$/,match=>`Scale ${match[1]} applied.`],
+  [/^Skala ([\d.,]+) · tekan Enter untuk menerapkan$/,match=>`Scale ${match[1]} · press Enter to apply`],
+  [/^Skala ((?:X|Y|Z)(?: · (?:X|Y|Z))*)(.*)$/,match=>
+    `Scale ${match[1]}${match[2].replace('Ctrl = tentang pusat','Ctrl = about center').replace('Shift = seragam','Shift = uniform')}`],
   [/^Akses Anda (.+); alat gambar dinonaktifkan\.$/,match=>`Your access is ${match[1]}; drawing tools are disabled.`],
   [/^Material "(.+)" diunggah\. Klik objek untuk menerapkannya\.$/,match=>
     `Material "${match[1]}" uploaded. Click an object to apply it.`],
