@@ -1192,10 +1192,112 @@ async function completeLinePoint(point) {
   return saved;
 }
 function applyLineLength() {
+  if (state.linePending) {
+    const pending=state.linePending;
+    const direction=pending.raw||pending.b;
+    if (!direction) {
+      showStatus('Gerakkan kursor ke arah garis, lalu ketik panjang dan Enter.');
+      return;
+    }
+    completeLinePoint(direction);
+    return;
+  }
+  if (state.drawPending) {
+    commitTypedDraw(state.drawPending);
+    return;
+  }
+  if (state.drag?.tool==='pull') {
+    const drag=state.drag;
+    const update=drag.hover?pullChange(drag,drag.hover):null;
+    if (!update) {
+      showStatus('Gerakkan kursor ke arah tarik, lalu ketik jarak dan Enter.');
+      return;
+    }
+    state.drag=null;
+    state.inference=null;
+    $('#line-length').value='';
+    commitPull(drag.object,update);
+    canvas.focus({preventScroll:true});
+    redraw();
+    return;
+  }
   const size=measurement();
   if (size?.invalid) {measurementError();return;}
   canvas.focus({preventScroll:true});
   showStatus('Ukuran siap. Klik arah di kanvas untuk membuat objek.');
+}
+
+/** Finish a rectangle/circle/arc/pull pending shape using the typed size and
+ *  the last cursor direction, without requiring another click.
+ *  @param {any} pending @returns {boolean} */
+function commitTypedDraw(pending) {
+  const tool=pending.tool,size=measurement(tool);
+  if (size?.invalid) {measurementError();return false;}
+  if (tool==='pull') {
+    const update=pending.hover?pullChange(pending,pending.hover):null;
+    if (!update) {
+      showStatus('Gerakkan kursor ke arah tarik, lalu ketik jarak dan Enter.');
+      return false;
+    }
+    state.drawPending=null;
+    state.inference=null;
+    $('#line-length').value='';
+    commitPull(pending.object,update);
+    canvas.focus({preventScroll:true});
+    redraw();
+    return true;
+  }
+  if (tool==='circle') {
+    const exact=size.primary,a=pending.initial;
+    if (!(exact>0)) {measurementError();return false;}
+    const object={id:pending.id,name:'Bidang lingkaran',shape:'circle',
+      x:a[0],y:a[1],z:a[2],width:exact*2,depth:exact*2,height:0,rotation:0,
+      ...(pending.wall?{wall_axis:pending.wall.axis}:{}),color:'#dfcbb8'};
+    state.drawPending=null;
+    state.inference=null;
+    $('#line-length').value='';
+    placePlanarFace(/** @type {QreaseeObject} */ (object));
+    canvas.focus({preventScroll:true});
+    redraw();
+    return true;
+  }
+  if (!pending.hover) {
+    showStatus('Arahkan kursor ke arah ukuran, lalu tekan Enter.');
+    return false;
+  }
+  const candidate=drawingCandidate(pending,pending.hover);
+  if (!candidate) {
+    showStatus('Arahkan kursor pada bidang gambar.');
+    return false;
+  }
+  if (tool==='arc') {
+    const points=QreaseeLine.radiusArc(pending.initial,candidate.world,
+      size.primary,size.secondary??90);
+    if (!points.length) {
+      showStatus('Arahkan kursor menjauh dari titik pusat untuk menentukan arah busur.');
+      return false;
+    }
+    state.drawPending=null;
+    state.inference=null;
+    $('#line-length').value='';
+    addArc(points);
+    canvas.focus({preventScroll:true});
+    redraw();
+    return true;
+  }
+  const object=shapePreview(pending,candidate.world);
+  if (!object||object.width<.001||object.depth<.001) {
+    showStatus('Arahkan kursor ke arah yang membentuk ukuran bidang.');
+    return false;
+  }
+  state.drawPending=null;
+  state.inference=null;
+  $('#line-length').value='';
+  if (tool==='rectangle') insertRectangle(object,pending.host);
+  else placePlanarFace(/** @type {QreaseeObject} */ (object));
+  canvas.focus({preventScroll:true});
+  redraw();
+  return true;
 }
 $('#line-length').addEventListener('input',()=>{
   if (state.drag?.tool==='scale') {
@@ -7558,6 +7660,7 @@ canvas.addEventListener('pointermove',event=>{
     }));
     showStatus('Rotasi '+angle.toFixed(1)+'°');
   } else if (drag.tool==='pull') {
+    drag.hover=point;
     const update=pullChange(drag,point);
     drag.updates=update?[update]:null;
     if (update) showStatus('Tinggi '+lengthLabel(update.height));

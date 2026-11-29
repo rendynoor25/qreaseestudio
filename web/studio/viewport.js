@@ -2460,6 +2460,7 @@ canvas.addEventListener('pointermove',event=>{
     }));
     showStatus('Rotasi '+angle.toFixed(1)+'°');
   } else if (drag.tool==='pull') {
+    drag.hover=point;
     const update=pullChange(drag,point);
     drag.updates=update?[update]:null;
     if (update) showStatus('Tinggi '+lengthLabel(update.height));
