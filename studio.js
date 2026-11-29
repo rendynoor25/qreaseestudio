@@ -4301,6 +4301,183 @@ function openingProjection(face,bottom) {
   return shiftSurface({...face,height:0},normal.map(value=>value*distance));
 }
 
+/** @param {QreaseeObject} object @returns {QreaseePoint[]} */
+function perimeterVertices(object) {
+  return previewMesh({...object,height:0}).vertices;
+}
+
+function collinearOverlap(a,b,c,d) {
+  const ab=b.map((value,index)=>value-a[index]);
+  const length=Math.hypot(...ab);
+  if (length<1e-9) return null;
+  const direction=ab.map(value=>value/length);
+  const project=point=>{
+    const offset=point.map((value,index)=>value-a[index]);
+    const along=dotPoint(offset,direction);
+    const closest=a.map((value,index)=>value+direction[index]*along);
+    return {along,distance:Math.hypot(...point.map((value,index)=>value-closest[index]))};
+  };
+  const first=project(c),second=project(d);
+  if (first.distance>1e-4||second.distance>1e-4) return null;
+  const start=Math.max(0,Math.min(first.along,second.along));
+  const end=Math.min(length,Math.max(first.along,second.along));
+  if (end-start<1e-4) return null;
+  return [a.map((value,index)=>value+direction[index]*start),
+    a.map((value,index)=>value+direction[index]*end)];
+}
+
+function boundaryOverlapSegments(first,second) {
+  const a=perimeterVertices(first),b=perimeterVertices(second);
+  const segments=[];
+  for (let i=0;i<a.length;i++) for (let j=0;j<b.length;j++) {
+    const overlap=collinearOverlap(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]);
+    if (overlap) segments.push(overlap);
+  }
+  return segments;
+}
+
+function trimEdgeLines(segments) {
+  if (!segments.length) return {removed:[],added:[]};
+  const removed=[],added=[];
+  for (const line of objects().filter(object=>object.shape==='line'&&
+      object.surface_role==='edge')) {
+    const points=previewMesh(line).vertices;
+    if (points.length<2) continue;
+    const a=points[0],b=points[1];
+    const length=Math.hypot(...b.map((value,index)=>value-a[index]));
+    if (length<1e-9) continue;
+    const direction=b.map((value,index)=>value-a[index]).map(value=>value/length);
+    const cuts=[];
+    for (const segment of segments) {
+      const overlap=collinearOverlap(a,b,segment[0],segment[1]);
+      if (!overlap) continue;
+      const start=dotPoint(overlap[0].map((value,index)=>value-a[index]),direction);
+      const end=dotPoint(overlap[1].map((value,index)=>value-a[index]),direction);
+      cuts.push([Math.max(0,Math.min(start,end)),Math.min(length,Math.max(start,end))]);
+    }
+    if (!cuts.length) continue;
+    cuts.sort((first,second)=>first[0]-second[0]);
+    const merged=[];
+    for (const interval of cuts) {
+      const last=merged[merged.length-1];
+      if (last&&interval[0]<=last[1]+1e-4) last[1]=Math.max(last[1],interval[1]);
+      else merged.push([...interval]);
+    }
+    const parts=[];
+    let cursor=0;
+    for (const [start,end] of merged) {
+      if (start-cursor>1e-4) parts.push([cursor,start]);
+      cursor=Math.max(cursor,end);
+    }
+    if (length-cursor>1e-4) parts.push([cursor,length]);
+    removed.push(line);
+    parts.forEach(([start,end],index)=>{
+      const piece=lineObject(
+        /** @type {QreaseePoint} */ (a.map((value,axis)=>value+direction[axis]*start)),
+        /** @type {QreaseePoint} */ (a.map((value,axis)=>value+direction[axis]*end)),line.name);
+      if (!piece) return;
+      added.push({...piece,id:index===0?line.id:identity(),
+        container:line.container??null,color:line.color,solid_id:line.solid_id,
+        surface_role:'edge',hidden:line.hidden,soft_edges:line.soft_edges,
+        hide_edges:line.hide_edges});
+    });
+  }
+  return {removed,added};
+}
+
+/**
+ * Walls created against the edge of a solid duplicate the adjacent face.
+ * Remove those wall pieces and trim the adjacent face and its edge lines.
+ */
+function trimAdjacentWalls(face,walls,excludedIds) {
+  const removed=[],added=[],kept=[],cuts=[];
+  const used=new Set(excludedIds||[]);
+  for (const wall of walls) {
+    let best=null,bestPieces=null,bestArea=0;
+    for (const candidate of objects()) {
+      if (used.has(candidate.id)||candidate.shape!=='rectangle'||
+          candidate.solid_id!==face.solid_id||candidate.opening_id||
+          !['top','bottom','side'].includes(candidate.surface_role)) continue;
+      const pieces=QreaseeLine.splitRectangle(candidate,wall);
+      if (!pieces) continue;
+      const area=candidate.width*candidate.depth-
+        pieces.reduce((sum,piece)=>sum+piece.width*piece.depth,0);
+      if (area<=1e-6||area<=bestArea) continue;
+      best=candidate;bestPieces=pieces;bestArea=area;
+    }
+    if (!best) {
+      if (!adjacentBoundaryBase(wall,face.solid_id)) kept.push(wall);
+      continue;
+    }
+    used.add(best.id);
+    removed.push(best);
+    bestPieces.forEach((geometry,index)=>added.push({...best,...geometry,
+      id:index===0?best.id:identity(),name:index===0?best.name:'Bidang tepi',
+      soft_edges:true}));
+    cuts.push(...boundaryOverlapSegments(best,wall));
+  }
+  const lineTrim=trimEdgeLines(cuts);
+  removed.push(...lineTrim.removed);
+  added.push(...lineTrim.added);
+  return {removed,added,walls:kept};
+}
+
+function uniqueObjects(items) {
+  const map=new Map();
+  for (const item of items) if (item&&!map.has(item.id)) map.set(item.id,item);
+  return [...map.values()];
+}
+
+function samePlaneObjects(first,second) {
+  const a=faceFrame(first),b=faceFrame(second);
+  return Math.abs(dotPoint(a.n,b.n))>.9999&&
+    Math.abs(dotPoint(a.n,[second.x-first.x,second.y-first.y,second.z-first.z]))<1e-4;
+}
+
+function adjacentBoundaryBase(wall,solidId) {
+  for (const object of objects()) {
+    if (object.id===wall.id||object.shape!=='rectangle'||object.opening_id||
+        object.solid_id!==solidId||
+        !['top','bottom','side'].includes(object.surface_role)) continue;
+    if (samePlaneObjects(object,wall)) return object;
+  }
+  return null;
+}
+
+function patchFace(base,geometry) {
+  return {...base,...geometry,id:identity(),name:'Bidang tepi',shape:'rectangle',
+    height:0,soft_edges:true,opening_id:null,opening_origin:null,
+    color:base.color,material:base.material??null,surface_role:base.surface_role,
+    rotation:base.rotation,wall_axis:base.wall_axis??null,
+    plane_u:base.plane_u??null,plane_v:base.plane_v??null,profile:base.profile??null};
+}
+
+/** Fill the part of an adjacent face that no longer belongs to the opening. */
+function restoreAdjacentWalls(restored,oldWalls,newWalls,restoreLines) {
+  const added=[];
+  for (let index=0;index<oldWalls.length;index++) {
+    const oldWall=oldWalls[index];
+    const base=adjacentBoundaryBase(oldWall,oldWall.solid_id);
+    if (!base) continue;
+    const newWall=newWalls?.[index];
+    let pieces;
+    if (!newWall) pieces=[oldWall];
+    else {
+      pieces=QreaseeLine.splitRectangle(oldWall,newWall);
+      if (pieces===null) continue;
+    }
+    for (const geometry of pieces) added.push(patchFace(base,geometry));
+    if (restoreLines) {
+      for (const segment of boundaryOverlapSegments(oldWall,restored)) {
+        const line=lineObject(segment[0],segment[1],'Tepi');
+        if (line) added.push({...line,id:identity(),solid_id:base.solid_id,
+          surface_role:'edge',container:base.container??null,color:base.color});
+      }
+    }
+  }
+  return added;
+}
+
 function openingHostPieces(face,origin) {
   const normal=surfaceNormal(face),offset=dotPoint(normal,origin);
   return objects().filter(item=>item.id!==face.id && item.solid_id===face.solid_id &&
@@ -4318,8 +4495,13 @@ function cutOpening(face,bottom,origin) {
     id:index===0?bottom.id:identity(),name:index===0?bottom.name:'Bidang bawah'}));
   const walls=connectionFaces(projected,origin,face.solid_id,face.opening_id,origin);
   const hostPieces=openingHostPieces(face,origin);
-  return batch([face,bottom,...oldOpening,...hostPieces],
-    [...pieces,...walls,...hostPieces.map(item=>({...item,hide_edges:true}))],[]);
+  const trim=trimAdjacentWalls(face,walls,new Set([
+    face.id,bottom.id,...oldOpening.map(item=>item.id),...hostPieces.map(item=>item.id)
+  ]));
+  return batch(
+    uniqueObjects([face,bottom,...oldOpening,...hostPieces,...trim.removed]),
+    uniqueObjects([...pieces,...trim.walls,...trim.added,
+      ...hostPieces.map(item=>({...item,hide_edges:true}))]),[]);
 }
 
 function pocketOpening(face,bottom,target,origin) {
@@ -4329,16 +4511,28 @@ function pocketOpening(face,bottom,target,origin) {
   const opposite=normal.reduce((sum,value,i)=>sum+value*(surfaceCenter(bottom)[i]-origin[i]),0);
   const hostPieces=openingHostPieces(face,origin);
   if (offset>=-.001) {
-    const restored={...face,x:origin[0],y:origin[1],z:origin[2],height:0,surface_role:'top'};
-    return batch([face,...oldOpening,...hostPieces],
-      [restored,...hostPieces.map(item=>({...item,hide_edges:false}))],[restored.id]);
+    const restored={...face,x:origin[0],y:origin[1],z:origin[2],height:0,
+      surface_role:face.wall_axis?'side':'top'};
+    const oldWalls=connectionFaces(face,origin,face.solid_id,face.opening_id,origin);
+    const patches=restoreAdjacentWalls(restored,oldWalls,[],true);
+    return batch(uniqueObjects([face,...oldOpening,...hostPieces]),
+      uniqueObjects([restored,...patches,
+        ...hostPieces.map(item=>({...item,hide_edges:false}))]),[restored.id]);
   }
   if (offset<=opposite+.001) return cutOpening(face,bottom,origin);
   const floor={...face,x:target[0],y:target[1],z:target[2],height:0,
     surface_role:'pocket',opening_origin:origin};
+  const oldWalls=connectionFaces(face,origin,face.solid_id,face.opening_id,origin);
   const walls=connectionFaces(floor,origin,face.solid_id,face.opening_id,origin);
-  return batch([face,...oldOpening,...hostPieces],
-    [floor,...walls,...hostPieces.map(item=>({...item,hide_edges:true}))],[floor.id]);
+  const patches=restoreAdjacentWalls(floor,oldWalls,walls,false);
+  const trim=trimAdjacentWalls(face,walls,new Set([
+    face.id,floor.id,bottom.id,...oldOpening.map(item=>item.id),
+    ...hostPieces.map(item=>item.id)
+  ]));
+  return batch(
+    uniqueObjects([face,...oldOpening,...hostPieces,...trim.removed]),
+    uniqueObjects([floor,...trim.walls,...trim.added,...patches,
+      ...hostPieces.map(item=>({...item,hide_edges:true}))]),[floor.id]);
 }
 
 function shellFromCircle(source,extruded) {
