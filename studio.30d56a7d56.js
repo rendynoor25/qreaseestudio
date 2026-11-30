@@ -2145,9 +2145,10 @@
       state.doc.objects.forEach((object, index) => {
         if (remove.has(object.id)) return;
         const changed = putObjects.has(object.id);
-        objects2.push(changed ? putObjects.get(object.id) : object);
-        meshes.push(changed ? putMeshes.get(object.id) : state.meshes[index]);
-        plans.push(changed ? putPlans.get(object.id) : state.plans[index]);
+        const next = changed ? putObjects.get(object.id) || object : object;
+        objects2.push(next);
+        meshes.push(changed && putMeshes.get(object.id) || state.meshes[index] || previewMesh(next));
+        plans.push(changed && putPlans.get(object.id) || state.plans[index] || previewMesh(next));
       });
       const existing = new Set(state.doc.objects.map((object) => object.id));
       for (const object of update.objects?.put || []) {
@@ -7581,7 +7582,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     const sections = projection === stagePoint ? activeSections() : [];
     const clip = projection === stagePoint && camera.perspective;
     meshes.forEach((mesh, index) => {
-      if (!mesh.vertices.length) return;
+      if (!mesh || !mesh.vertices || !mesh.vertices.length) return;
       const object = objects2[index];
       if (object.hidden && !state.showHidden) return;
       const projected = mesh.vertices.map(projection);
