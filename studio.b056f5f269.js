@@ -2134,6 +2134,7 @@
   }
   function applyChanges(update) {
     if (!update) return false;
+    sceneCache = null;
     if (update.delta) {
       if (!state.doc || update.revision < state.doc.revision) return false;
       const remove = new Set(update.objects?.remove || []);
@@ -2280,7 +2281,7 @@
       const result = await exchange(edit2);
       if (state.epoch !== epoch) return false;
       if (result.code !== 200) rollback?.();
-      if (result.data.peers) accept(result.data);
+      if (result.code === 200) accept(result.data);
       if (result.code !== 200) {
         if (result.code === 409) refresh(true);
         showStatus(result.data.error || "Perubahan gagal disimpan.");
