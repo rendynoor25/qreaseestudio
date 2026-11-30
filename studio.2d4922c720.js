@@ -2325,6 +2325,10 @@
         if (typeof forceDraw === "function") forceDraw();
         else redraw();
       }
+      const added = edit2.type === "object" ? edit2.after && !edit2.before ? [edit2.after] : [] : edit2.type === "batch" ? (edit2.after || []).filter((after) => !(edit2.before || []).some((before) => before.id === after.id)) : [];
+      if (added.length && !state.layout && typeof revealObjects === "function" && revealObjects(added)) {
+        showStatus("Objek baru berada di luar pandangan; tampilan di-fit.");
+      }
       if (window.__lastEditSummary)
         window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
       return true;
@@ -7579,6 +7583,16 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     frame = 0;
     draw();
   }
+  function revealObjects(items) {
+    if (!items?.length) return false;
+    const visible = items.some((object) => {
+      const point = stagePoint([object.x, object.y, object.z + (object.height || 0) / 2]);
+      return Number.isFinite(point[0]) && point[0] >= 0 && point[0] <= canvas.clientWidth && point[1] >= 0 && point[1] <= canvas.clientHeight;
+    });
+    if (visible) return false;
+    fit();
+    return true;
+  }
   function polygon(points) {
     ctx.beginPath();
     points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
@@ -10602,6 +10616,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     offsetOutline,
     gridSegments: gridSegments2,
     forceDraw,
+    revealObjects,
     // Public renderer contract. 5A.2 registers `webgl2` here; Canvas remains the
     // default until the WebGL2 pass matches texture, selection, and section.
     qreaseeRenderer: {
