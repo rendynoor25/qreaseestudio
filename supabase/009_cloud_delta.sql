@@ -143,7 +143,8 @@ begin
       'comments', coalesce(v_document->'comments', '[]'::jsonb),
       'sections', coalesce(v_document->'sections', '[]'::jsonb),
       'share', coalesce(v_document->'share', '{"role":"edit"}'::jsonb),
-      'faces_initialized', coalesce(v_document->'faces_initialized', 'false'::jsonb)
+      'faces_initialized', coalesce(v_document->'faces_initialized', 'false'::jsonb),
+      'schema_version', coalesce(v_document->'schema_version', '2'::jsonb)
     ),
     'objects', pg_catalog.jsonb_build_object('put', v_put, 'remove', v_remove)
   );

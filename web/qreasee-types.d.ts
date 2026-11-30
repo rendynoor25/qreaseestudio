@@ -69,6 +69,7 @@ interface QreaseeDeltaChangeSet {
     sections?: QreaseeSectionPlane[];
     share?: QreaseeShare;
     faces_initialized?: boolean;
+    schema_version?: number;
   };
   objects: { put: QreaseeObject[]; remove: string[] };
   meshes: { put: { id: string; mesh: QreaseeMesh }[]; remove: string[] };

@@ -381,7 +381,8 @@ fn document_delta(previous: &Document, current: &Document) -> Value {
             "comments": current.comments,
             "sections": current.sections,
             "share": current.share,
-            "faces_initialized": current.faces_initialized
+            "faces_initialized": current.faces_initialized,
+            "schema_version": current.schema_version
         },
         "objects": { "put": put, "remove": &remove },
         "meshes": { "put": meshes, "remove": &remove },
