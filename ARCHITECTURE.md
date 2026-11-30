@@ -9,7 +9,7 @@
 
 ## Kontrak perubahan
 
-- Ubah tipe dokumen di `src/model.rs` dan `web/qreasee-types.d.ts` bersama. Pertahankan pembacaan dokumen lama dengan nilai default pada field baru.
+- Ubah tipe dokumen di `src/model.rs` dan `web/qreasee-types.d.ts` bersama. Pertahankan pembacaan dokumen lama dengan nilai default pada field baru. `npm run check:contract` membandingkan nama field `Document`/`Object` di Rust dan TypeScript dan gagal bila salah satu sisi tertinggal.
 - Ubah `web/line-geometry.ts`, `web/cad-export.ts`, atau `web/skp-import.ts`, lalu jalankan `npm run build:line` atau `npm run build:cad` dan commit hasil `.js` yang berubah. `npm run check:generated` membandingkan hasil build tanpa menulis berkas.
 - Ubah editor pada salah satu berkas `web/studio/*.js`, jalankan `npm run build:studio`, dan commit `web/studio.js` yang dihasilkan. Jangan sunting `web/studio.js` langsung.
 - Jalankan `npm run verify` sebelum push. Perintah ini memeriksa tipe browser, kesesuaian hasil build, kasus geometri, dan tes Rust. GitHub Actions menjalankan pemeriksaan yang sama pada push dan pull request.
