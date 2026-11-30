@@ -1290,11 +1290,6 @@ function orbitPivot(point) {
   return origin.map((value,i)=>value+t*ray[i]);
 }
 
-/** Orbit around the current target, like OrbitControls; keep zoom on the cursor. */
-function orbitCenter() {
-  return [...camera.center];
-}
-
 /** @param {QreaseePoint2} point @param {QreaseePoint} origin @param {QreaseePoint2} horizontalNormal @returns {QreaseePoint|null} */
 function pointOnVerticalPlane(point,origin,horizontalNormal) {
   const [right,down,depth]=cameraAxes();
@@ -2090,7 +2085,7 @@ canvas.addEventListener('pointerdown',event=>{
   }
   if (tool === 'orbit' || tool === 'pan') {
     const axes=cameraAxes().map(axis=>[...axis]);
-    const pivot=tool==='orbit'?orbitCenter():null;
+    const pivot=tool==='orbit'?orbitPivot(start):null;
     const relative=pivot?.map((value,i)=>value-camera.center[i]);
     const coordinates=relative?.length?axes.map(axis=>axis.reduce((sum,value,i)=>sum+value*relative[i],0)):null;
     state.drag={tool,start,camera:{...camera},axes,pivot,coordinates};
@@ -2525,7 +2520,7 @@ canvas.addEventListener('pointermove',event=>{
     return;
   }
   if (drag.tool==='orbit') {
-    const speed=2*Math.PI/Math.max(900,canvas.clientHeight);
+    const speed=2*Math.PI/Math.max(480,canvas.clientHeight);
     camera.yaw=drag.camera.yaw-dx*speed;
     camera.pitch=clamp(drag.camera.pitch+dy*speed,-1.42,1.42);
     camera.axes=null;
