@@ -210,6 +210,53 @@ function toggleHideSelection() {
   });
 }
 
+/** @param {QreaseeObject} object @returns {QreaseePoint[]|null} */
+function faceBoundary(object) {
+  const mesh = previewMesh({ ...object, height: 0 });
+  if (!mesh?.vertices?.length) return null;
+  const points = [];
+  for (const point of mesh.vertices) {
+    const last = points.at(-1);
+    if (!last || Math.hypot(point[0] - last[0], point[1] - last[1], point[2] - last[2]) > 1e-6)
+      points.push(point);
+  }
+  if (points.length > 1) {
+    const first = points[0], last = points.at(-1);
+    if (Math.hypot(first[0] - last[0], first[1] - last[1], first[2] - last[2]) < 1e-6)
+      points.pop();
+  }
+  return points.length >= 3 ? points : null;
+}
+
+function explodeFace() {
+  if (!canEditModel()) { showStatus('Akses ini tidak dapat mengubah model.'); return; }
+  if (!state.doc || state.busy) return;
+  const targets = objects().filter(object =>
+    state.selected.has(object.id) &&
+    ['rectangle', 'circle', 'polygon'].includes(object.shape) &&
+    object.height === 0 && !object.solid_id && !object.opening_id);
+  if (!targets.length) {
+    showStatus('Pilih bidang datar (rectangle, circle, atau polygon) untuk diurai.');
+    return;
+  }
+  const segments = [];
+  for (const object of targets) {
+    const points = faceBoundary(object);
+    if (!points) continue;
+    for (let index = 0; index < points.length; index += 1) {
+      const line = lineObject(points[index], points[(index + 1) % points.length],
+        'Garis ' + object.name);
+      if (line) segments.push(line);
+    }
+  }
+  if (!segments.length) { showStatus('Bidang tidak dapat diurai.'); return; }
+  batch(targets, segments, []).then(done => {
+    if (done) showStatus(targets.length === 1
+      ? 'Bidang diurai menjadi garis. Klik satu garis untuk menghapus tepinya.'
+      : targets.length + ' bidang diurai menjadi garis.');
+  });
+}
+
 function removeObject() {
   if (!canEditModel()) {showStatus('Akses ini hanya dapat '+shareRoleLabel(shareRole()).toLowerCase().replace('dapat ','')+'.');return;}
   if (!state.doc || state.busy || !state.selected.size) return;
@@ -485,6 +532,7 @@ $('#search').oninput=()=>{
 $('#undo').onclick = () => reverse(false);
 $('#redo').onclick = () => reverse(true);
 $('#delete').onclick = removeObject;
+$('#explode-face').onclick = explodeFace;
 $('#duplicate').onclick = () => {
   const object = currentObject();
   if (!object) return;

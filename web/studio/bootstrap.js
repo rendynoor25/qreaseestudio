@@ -1592,6 +1592,10 @@ function refresh(force = false) {
   }
   const form = $('#object-form');
   form.hidden = !object;
+  const explodeButton = $('#explode-face');
+  if (explodeButton) explodeButton.hidden = !object ||
+    !['rectangle', 'circle', 'polygon'].includes(object.shape) ||
+    object.height > 0 || Boolean(object.solid_id) || Boolean(object.opening_id);
   $('#select-prompt').hidden = Boolean(object) || group.length>0;
   $('#select-prompt').textContent=state.selected.size>1
     ? state.selected.size+' pilihan. Tekan G untuk Group atau Q untuk Component.'
