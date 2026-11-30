@@ -5,7 +5,7 @@ body.landing>.app-header,body.landing>.workspace,body.landing>#revision{display:
 .project-home{min-height:100dvh;display:flex;flex-direction:column;position:relative;isolation:isolate;overflow:hidden;color:#f2f1ec;background:radial-gradient(circle at 82% 16%,#293735 0,transparent 35%),linear-gradient(148deg,#12171a 0%,#171b1c 62%,#25221d 100%)}
 .project-home:before{content:"";position:absolute;z-index:-1;right:-10%;top:16%;width:56%;height:58%;opacity:.18;background:repeating-linear-gradient(0deg,transparent 0 46px,#a6bbb5 47px),repeating-linear-gradient(90deg,transparent 0 46px,#a6bbb5 47px);transform:perspective(500px) rotateX(58deg) rotateZ(-22deg);mask-image:linear-gradient(90deg,transparent,#000 30%,transparent)}
 .home-header{height:88px;display:flex;align-items:center;gap:30px;padding:0 clamp(24px,5vw,80px);border-bottom:1px solid #ffffff1a}
-.home-brand{width:44px;height:44px;display:flex;align-items:center;flex:none}.home-brand img{width:44px;height:44px;object-fit:contain;display:block}.home-brand .light-logo{display:none}
+.home-brand{display:flex;align-items:center;gap:12px;flex:none;text-decoration:none}.home-brand img{width:44px;height:44px;object-fit:contain;display:block}.home-brand .light-logo{display:none}.home-wordmark{font-size:22px;font-weight:750;letter-spacing:-.8px;color:#f3f6f4;line-height:1}
 .home-header-label{border-left:1px solid #ffffff39;padding-left:24px;color:#b5bdbd;font-size:14px;letter-spacing:.02em}
 .home-header-actions{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
 .home-theme{color:#d7dcda;border-color:#ffffff3a;padding:7px 12px;min-height:38px;font-size:14px}.home-theme:hover{background:#ffffff18}
@@ -51,12 +51,12 @@ body.landing>.app-header,body.landing>.workspace,body.landing>#revision{display:
 .home-footer{border-top:1px solid #ffffff1a;padding:19px clamp(24px,5vw,80px);color:#9faaa8;display:flex;justify-content:space-between;gap:20px;font-size:12px}
 body[data-theme=light].landing{background:#f5f5f2}.landing[data-theme=light] .project-home{color:#202c2c;background:radial-gradient(circle at 82% 16%,#dce6df 0,transparent 35%),linear-gradient(148deg,#fafaf7,#eeeae3)}
 .landing[data-theme=light] .home-header,.landing[data-theme=light] .home-footer{border-color:#253a3128}.landing[data-theme=light] .home-header-label,.landing[data-theme=light] .home-intro>p:last-child,.landing[data-theme=light] .home-section-head>span,.landing[data-theme=light] .home-footer{color:#596965}
-.landing[data-theme=light] .home-brand .dark-logo{display:none}.landing[data-theme=light] .home-brand .light-logo{display:block}.landing[data-theme=light] .home-theme{color:#354340;border-color:#243a3538}
+.landing[data-theme=light] .home-brand .dark-logo{display:none}.landing[data-theme=light] .home-brand .light-logo{display:block}.landing[data-theme=light] .home-wordmark{color:#1d2733}.landing[data-theme=light] .home-theme{color:#354340;border-color:#243a3538}
 .landing[data-theme=light] .home-highlights li{background:#ffffffb8;border-color:#243a3526;color:#3b4a45}.landing[data-theme=light] .home-account-button{background:#ffffffbd;border-color:#243a3530}.landing[data-theme=light] .home-account-button:hover{background:#fff;border-color:#243a3555}.landing[data-theme=light] .home-account-name{color:#263330}.landing[data-theme=light] .home-account-menu{background:#fff;border-color:#243a3526;box-shadow:0 18px 40px #1f362f25}.landing[data-theme=light] .home-account-menu strong{color:#263330}.landing[data-theme=light] .home-account-menu button{color:#a35a1c;border-color:#243a3526}
 .landing[data-theme=light] .home-hero-actions .home-example{background:#ffffffb8;color:#243330;border-color:#33463d42}.landing[data-theme=light] .home-project-card{background:#fff;color:#263330;border-color:#364b4038;box-shadow:0 8px 24px #1f362f10}.landing[data-theme=light] .home-project-info small{color:#66746f}.landing[data-theme=light] .home-empty{border-color:#33463d66;color:#5e6d67}.landing[data-theme=light] .home-empty strong{color:#263330}
 @media(max-width:1080px){.home-layout{grid-template-columns:1fr;gap:46px}.home-intro{max-width:720px}.home-hero-actions{grid-template-columns:repeat(2,minmax(0,1fr));max-width:720px}.home-projects{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.home-header{height:72px;gap:18px}.home-header-label{display:none}.home-content{padding-top:54px}.home-hero-actions{grid-template-columns:1fr;max-width:520px}.home-projects{grid-template-columns:repeat(2,minmax(0,1fr))}.home-footer span:last-child{display:none}}
-@media(max-width:520px){.home-brand{width:40px;height:40px}.home-brand img{width:40px;height:40px}.home-theme:not(.home-language) span{display:none}.home-account-name{display:none}.home-account-button{padding:4px}.home-content{width:calc(100% - 36px);padding-top:44px}.home-intro h1{font-size:44px}.home-intro>p:last-child{font-size:15px}.home-highlights li{font-size:11.5px;padding:6px 9px}.home-projects{grid-template-columns:1fr}.home-section-head{align-items:start;flex-direction:column;gap:3px}}
+@media(max-width:520px){.home-brand{gap:9px}.home-brand img{width:40px;height:40px}.home-wordmark{font-size:19px}.home-theme:not(.home-language) span{display:none}.home-account-name{display:none}.home-account-button{padding:4px}.home-content{width:calc(100% - 36px);padding-top:44px}.home-intro h1{font-size:44px}.home-intro>p:last-child{font-size:15px}.home-highlights li{font-size:11.5px;padding:6px 9px}.home-projects{grid-template-columns:1fr}.home-section-head{align-items:start;flex-direction:column;gap:3px}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);height:100dvh;min-height:520px;display:grid;grid-template-rows:60px 52px minmax(0,1fr) 30px;overflow:hidden}
@@ -125,7 +125,8 @@ summary::-webkit-details-marker{display:none}
 .sidebar-foot{border-top:1px solid var(--line);padding:11px 15px;margin-top:auto;font-size:11px;display:flex;align-items:center;gap:8px;color:var(--muted)}
 .sidebar-foot svg{width:14px;height:14px}
 .stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:#e1e4e5;color:#242a33}
-#viewport{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#viewport-gl{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}
+#viewport{display:block;position:relative;z-index:1;width:100%;height:100%;touch-action:none;outline:none}
 .stage-top,.stage-bottom{position:absolute;left:15px;right:15px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
 .stage-top{top:15px}
 .stage-bottom{bottom:15px;align-items:flex-end}
@@ -218,7 +219,7 @@ dialog label{margin:12px 0}
 /* Compact editor layout: tools stay available while optional panels yield space to the canvas. */
 body{grid-template-rows:56px minmax(0,1fr)}
 .app-header{gap:12px;padding:0 12px}
-.identity{width:40px;height:40px;flex:none;justify-content:center;border-radius:10px;background:#252a32}
+.identity{width:40px;height:40px;flex:none;justify-content:center;border-radius:10px;background:#252a32;text-decoration:none;color:inherit;transition:background .15s,box-shadow .15s}.identity:hover{background:#303844}.identity:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .brand-logo{display:block;width:32px;height:32px;object-fit:contain}
 .brand-logo.light-logo{display:none}
 .project{gap:7px;padding-left:12px;max-width:390px}
@@ -315,7 +316,7 @@ footer #revision{margin-left:auto}
 @media(max-width:510px){.workspace,.workspace.objects-open,.workspace.right-open,.workspace.objects-open.right-open{grid-template-rows:minmax(0,1fr)}.inspector{border-top:0}.modes button{font-size:11px;min-width:42px}.identity{width:32px;height:32px}.brand-logo{width:26px;height:26px}.project strong{max-width:70px}.header-search{width:62px;min-width:62px}.collaboration .share{padding:0 7px;font-size:11px}}
 
 body[data-theme=light]{color-scheme:light;--bg:#e7e9ec;--panel:#ffffff;--control:#edf0f3;--line:#d3d9e1;--muted:#5e6978;--text:#1d2733;--brand-dim:#fff0e4;background:var(--bg)}
-body[data-theme=light] .identity{background:transparent}
+body[data-theme=light] .identity{background:transparent}body[data-theme=light] .identity:hover{background:#e8edf2}
 body[data-theme=light] .brand-logo.dark-logo{display:none}
 body[data-theme=light] .brand-logo.light-logo{display:block}
 body[data-theme=light] .app-header,body[data-theme=light] .tool-rail,body[data-theme=light] .sidebar,body[data-theme=light] footer{background:var(--panel)}

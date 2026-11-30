@@ -2060,7 +2060,7 @@
       state.name = String(window.qreaseeAuth.displayName || "Tamu").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) || "Tamu";
     }
     state.busy = false;
-    exitLayoutView();
+    if (typeof exitLayoutView === "function") exitLayoutView();
     layoutRuntime.selected = null;
     $("#layout-selection").hidden = true;
     state.room = "";
@@ -2426,7 +2426,7 @@
       $("#revision").textContent = t("Revisi") + " " + doc.revision;
     }
     if (state.inside && !members(state.inside).length) state.inside = null;
-    if (layoutRuntime.selectedGridId && !grids().some((grid) => grid.id === layoutRuntime.selectedGridId)) layoutRuntime.selectedGridId = null;
+    if (layoutRuntime.selectedGridId && typeof grids === "function" && !grids().some((grid) => grid.id === layoutRuntime.selectedGridId)) layoutRuntime.selectedGridId = null;
     const valid = new Set(objects().map(targetId));
     state.selected = new Set([...state.selected].filter((id) => valid.has(id)));
     refreshButtons();
@@ -5949,8 +5949,8 @@
     try {
       const { importSkp } = await import("./skp-import.js");
       const imported = importSkp(await file.arrayBuffer(), file.name);
-      if (state.doc.objects.length + imported.length > 250) throw new Error("Ruang model melebihi batas 250 objek.");
-      if (JSON.stringify({ type: "batch", before: [], after: imported }).length > 2e5) throw new Error("Impor terlalu besar untuk satu perubahan kolaborasi.");
+      if (state.doc.objects.length + imported.length > 2e3) throw new Error("Ruang model melebihi batas 2000 objek.");
+      if (JSON.stringify({ type: "batch", before: [], after: imported }).length > 2e6) throw new Error("Impor terlalu besar untuk satu perubahan kolaborasi.");
       const deadline = Date.now() + 6e3;
       while (state.busy && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -6029,6 +6029,1367 @@
   });
 })();
 (() => {
+  // web/studio/renderer.js
+  var RENDERER_CONTRACT_VERSION = 1;
+  var RENDERER_STORAGE_KEY = "qreasee-renderer";
+  var RENDERER_MODES = Object.freeze(["canvas", "webgl2", "auto"]);
+  var registry = /* @__PURE__ */ new Map();
+  var disabled = /* @__PURE__ */ new Set();
+  var cachedPreference = null;
+  var cachedRenderer = null;
+  var stats = {
+    contract: RENDERER_CONTRACT_VERSION,
+    renderer: "canvas",
+    label: "Canvas 2D",
+    frames: 0,
+    faces: 0,
+    lastMs: 0,
+    averageMs: 0,
+    maxMs: 0,
+    totalMs: 0,
+    /** @type {{from:string,to:string,reason:string}|null} */
+    fallback: null
+  };
+  function isRendererMode(value) {
+    return value === "canvas" || value === "webgl2" || value === "auto";
+  }
+  function rendererPreference() {
+    if (cachedPreference) return cachedPreference;
+    let requested = null;
+    try {
+      requested = new URLSearchParams(location.search).get("renderer");
+    } catch {
+    }
+    if (!isRendererMode(requested)) {
+      try {
+        requested = localStorage.getItem(RENDERER_STORAGE_KEY);
+      } catch {
+      }
+    }
+    cachedPreference = isRendererMode(requested) ? requested : "canvas";
+    return cachedPreference;
+  }
+  function setRendererPreference(mode) {
+    if (!isRendererMode(mode)) throw new Error("Unknown renderer mode: " + mode);
+    cachedPreference = mode;
+    cachedRenderer = null;
+    stats.fallback = null;
+    try {
+      localStorage.setItem(RENDERER_STORAGE_KEY, mode);
+    } catch {
+    }
+    const redraw2 = (
+      /** @type {any} */
+      globalThis.redraw
+    );
+    if (typeof redraw2 === "function") redraw2();
+    return mode;
+  }
+  function registerRenderer(renderer) {
+    if (!renderer || typeof renderer.id !== "string" || !renderer.id)
+      throw new Error("Renderer needs a non-empty id.");
+    if (typeof renderer.render !== "function")
+      throw new Error("Renderer " + renderer.id + " needs render(hits, viewport, options).");
+    registry.set(renderer.id, renderer);
+    disabled.delete(renderer.id);
+    cachedRenderer = null;
+  }
+  function getRenderer(id) {
+    return registry.get(id) || null;
+  }
+  function availableRenderers() {
+    return [...registry.values()].filter((item) => isAvailable(item)).map((item) => item.id);
+  }
+  function isAvailable(renderer) {
+    if (disabled.has(renderer.id)) return false;
+    try {
+      return Boolean(renderer.available());
+    } catch {
+      return false;
+    }
+  }
+  function resolveRenderer() {
+    if (cachedRenderer && isAvailable(cachedRenderer)) return cachedRenderer;
+    const preference = rendererPreference();
+    const order = preference === "auto" ? ["webgl2", "canvas"] : [preference, "canvas"];
+    for (const id of order) {
+      const renderer = registry.get(id);
+      if (renderer && isAvailable(renderer)) {
+        const fallback = preference === id ? null : {
+          from: preference,
+          to: id,
+          reason: id === "canvas" ? registry.has(preference) ? "unavailable" : "not-registered" : "fallback"
+        };
+        if (fallback && !stats.fallback) stats.fallback = fallback;
+        cachedRenderer = renderer;
+        return renderer;
+      }
+    }
+    const canvas2 = registry.get("canvas");
+    if (!canvas2) throw new Error("No renderer registered.");
+    cachedRenderer = canvas2;
+    return canvas2;
+  }
+  function renderScene(hits, viewport, options) {
+    const faces = Array.isArray(hits) ? hits : [];
+    let renderer = resolveRenderer();
+    const start = performance.now();
+    try {
+      renderer.render(faces, viewport, options || {});
+    } catch (error) {
+      if (renderer.id === "canvas") throw error;
+      disabled.add(renderer.id);
+      cachedRenderer = null;
+      stats.fallback = {
+        from: renderer.id,
+        to: "canvas",
+        reason: "runtime-error: " + /** @type {Error} */
+        (error?.message || error)
+      };
+      renderer = resolveRenderer();
+      renderer.render(faces, viewport, options || {});
+    }
+    const elapsed = performance.now() - start;
+    stats.frames += 1;
+    stats.faces = faces.length;
+    stats.lastMs = elapsed;
+    stats.totalMs += elapsed;
+    stats.maxMs = Math.max(stats.maxMs, elapsed);
+    stats.averageMs = stats.frames ? stats.totalMs / stats.frames : 0;
+    stats.renderer = renderer.id;
+    stats.label = renderer.label || renderer.id;
+    stats.fps = 1e3 / Math.max(1e-4, stats.lastMs);
+    return renderer;
+  }
+  function rendererStats() {
+    return {
+      contract: RENDERER_CONTRACT_VERSION,
+      renderer: stats.renderer,
+      label: stats.label,
+      frames: stats.frames,
+      faces: stats.faces,
+      lastMs: stats.lastMs,
+      averageMs: stats.averageMs,
+      maxMs: stats.maxMs,
+      fps: stats.fps,
+      fallback: stats.fallback
+    };
+  }
+  function resetRendererStats() {
+    stats.frames = 0;
+    stats.faces = 0;
+    stats.totalMs = 0;
+    stats.lastMs = 0;
+    stats.averageMs = 0;
+    stats.maxMs = 0;
+    stats.fps = 0;
+    stats.fallback = null;
+    return rendererStats();
+  }
+  function createCanvasRenderer(paint) {
+    return {
+      id: "canvas",
+      label: "Canvas 2D",
+      available: () => typeof paint === "function" && typeof document !== "undefined",
+      render: (hits, viewport, options) => paint(hits, viewport, options)
+    };
+  }
+  function probeWebGL2() {
+    if (typeof document === "undefined") return { supported: false, reason: "no-document" };
+    let probe = null;
+    try {
+      probe = document.createElement("canvas");
+      const gl = probe.getContext("webgl2", { antialias: false, depth: true });
+      if (!gl) return { supported: false, reason: "webgl2-unavailable" };
+      const debug = gl.getExtension("WEBGL_debug_renderer_info");
+      const info = {
+        supported: true,
+        vendor: String(gl.getParameter(gl.VENDOR)),
+        renderer: String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+        version: String(gl.getParameter(gl.VERSION)),
+        maxTextureSize: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+        timerQuery: Boolean(gl.getExtension("EXT_disjoint_timer_query_webgl2"))
+      };
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return info;
+    } catch (error) {
+      return { supported: false, reason: (
+        /** @type {Error} */
+        error?.message || String(error)
+      ) };
+    } finally {
+      probe = null;
+    }
+  }
+
+  // node_modules/earcut/src/earcut.js
+  var steiners = /* @__PURE__ */ new Set();
+  var filteredOut = false;
+  function earcut(data, holeIndices, dim = 2) {
+    const hasHoles = holeIndices && holeIndices.length;
+    const outerLen = hasHoles ? holeIndices[0] * dim : data.length;
+    if (steiners.size) steiners.clear();
+    let outerNode = linkedList(data, 0, outerLen, dim, true);
+    const triangles = [];
+    if (!outerNode || outerNode.next === outerNode.prev) return triangles;
+    let minX = 0, minY = 0, invSize = 0;
+    if (hasHoles) outerNode = eliminateHoles(data, holeIndices, outerNode, dim);
+    if (data.length > 80 * dim) {
+      minX = data[0];
+      minY = data[1];
+      let maxX = minX;
+      let maxY = minY;
+      for (let i = dim; i < outerLen; i += dim) {
+        const x = data[i];
+        const y = data[i + 1];
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+      invSize = Math.max(maxX - minX, maxY - minY);
+      invSize = invSize !== 0 ? 32767 / invSize : 0;
+    }
+    earcutLinked(outerNode, triangles, minX, minY, invSize);
+    return triangles;
+  }
+  function linkedList(data, start, end, dim, clockwise) {
+    let last = null;
+    if (clockwise === signedArea(data, start, end, dim) > 0) {
+      for (let i = start; i < end; i += dim) last = insertNode(i / dim | 0, data[i], data[i + 1], last);
+    } else {
+      for (let i = end - dim; i >= start; i -= dim) last = insertNode(i / dim | 0, data[i], data[i + 1], last);
+    }
+    if (last && equals(last, last.next)) {
+      removeNode(last);
+      last = last.next;
+    }
+    return last;
+  }
+  function filterPoints(start, end = start) {
+    const full = end === start;
+    let p = start, again;
+    do {
+      again = false;
+      if (p !== p.next && (steiners.size === 0 || !steiners.has(p)) && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
+        if (full || p === end) end = p.prev;
+        filteredOut = true;
+        removeNode(p);
+        p = p.prev;
+        again = true;
+      } else if (full || p !== end) {
+        p = p.next;
+        again = !full;
+      }
+    } while (again || p !== end);
+    return end;
+  }
+  function earcutLinked(ear, triangles, minX, minY, invSize) {
+    if (invSize) indexCurve(ear, minX, minY, invSize);
+    let stop = ear, cured = false;
+    while (ear.prev !== ear.next) {
+      const prev = ear.prev;
+      const next = ear.next;
+      if (area(prev, ear, next) < 0 && (invSize ? isEarHashed(ear, minX, minY, invSize) : isEar(ear))) {
+        triangles.push(prev.i, ear.i, next.i);
+        removeNode(ear);
+        ear = next;
+        stop = next;
+        continue;
+      }
+      ear = next;
+      if (ear === stop) {
+        filteredOut = false;
+        ear = filterPoints(ear);
+        if (filteredOut) {
+          stop = ear;
+          continue;
+        }
+        if (!cured) {
+          ear = cureLocalIntersections(ear, triangles);
+          stop = ear;
+          cured = true;
+          continue;
+        }
+        splitEarcut(ear, triangles, minX, minY, invSize);
+        break;
+      }
+    }
+  }
+  function isEar(ear) {
+    const a = ear.prev, b = ear, c = ear.next, ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y, x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
+    let p = c.next;
+    while (p !== a) {
+      if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && !(ax === p.x && ay === p.y) && pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) && area(p.prev, p, p.next) >= 0) return false;
+      p = p.next;
+    }
+    return true;
+  }
+  function isEarHashed(ear, minX, minY, invSize) {
+    const a = ear.prev, b = ear, c = ear.next, ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y, x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy), minZ = zOrder(x0, y0, minX, minY, invSize), maxZ = zOrder(x1, y1, minX, minY, invSize);
+    let p = ear.prevZ;
+    while (p && p.z >= minZ) {
+      if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && p !== c && !(ax === p.x && ay === p.y) && pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) && area(p.prev, p, p.next) >= 0) return false;
+      p = p.prevZ;
+    }
+    let n = ear.nextZ;
+    while (n && n.z <= maxZ) {
+      if (n.x >= x0 && n.x <= x1 && n.y >= y0 && n.y <= y1 && n !== c && !(ax === n.x && ay === n.y) && pointInTriangle(ax, ay, bx, by, cx, cy, n.x, n.y) && area(n.prev, n, n.next) >= 0) return false;
+      n = n.nextZ;
+    }
+    return true;
+  }
+  function cureLocalIntersections(start, triangles) {
+    let p = start;
+    let cured = false;
+    do {
+      const a = p.prev, b = p.next.next;
+      if (intersects(a, p, p.next, b, false) && locallyInside(a, b) && locallyInside(b, a)) {
+        triangles.push(a.i, p.i, b.i);
+        removeNode(p);
+        removeNode(p.next);
+        p = start = b;
+        cured = true;
+      }
+      p = p.next;
+    } while (p !== start);
+    return cured ? filterPoints(p) : p;
+  }
+  function splitEarcut(start, triangles, minX, minY, invSize) {
+    let a = start;
+    do {
+      let b = a.next.next;
+      while (b !== a.prev) {
+        if (a.i !== b.i && isValidDiagonal(a, b)) {
+          let c = splitPolygon(a, b);
+          a = filterPoints(a, a.next);
+          c = filterPoints(c, c.next);
+          earcutLinked(a, triangles, minX, minY, invSize);
+          earcutLinked(c, triangles, minX, minY, invSize);
+          return;
+        }
+        b = b.next;
+      }
+      a = a.next;
+    } while (a !== start);
+  }
+  var indexActive = false;
+  function eliminateHoles(data, holeIndices, outerNode, dim) {
+    const queue = [];
+    for (let i = 0, len = holeIndices.length; i < len; i++) {
+      const start = holeIndices[i] * dim;
+      const end = i < len - 1 ? holeIndices[i + 1] * dim : data.length;
+      const list = (
+        /** @type {Node} */
+        linkedList(data, start, end, dim, false)
+      );
+      if (list === list.next) steiners.add(list);
+      queue.push(getLeftmost(list));
+    }
+    queue.sort(compareXYSlope);
+    buildBlockIndex(data.length / dim, holeIndices.length);
+    indexSegment(outerNode, outerNode);
+    indexActive = true;
+    for (let i = 0; i < queue.length; i++) {
+      outerNode = eliminateHole(queue[i], outerNode);
+    }
+    indexActive = false;
+    return filterPoints(outerNode);
+  }
+  function compareXYSlope(a, b) {
+    return a.x - b.x || a.y - b.y || (a.next.y - a.y) / (a.next.x - a.x) - (b.next.y - b.y) / (b.next.x - b.x);
+  }
+  function eliminateHole(hole, outerNode) {
+    const bridge = findHoleBridge(hole, outerNode);
+    if (!bridge) {
+      return outerNode;
+    }
+    const bridgeReverse = splitPolygon(bridge, hole);
+    const bridge2 = bridgeReverse.next;
+    indexSegment(bridge, bridge2.next);
+    filterPoints(bridgeReverse, bridgeReverse.next);
+    return filterPoints(bridge, bridge.next);
+  }
+  var K = 16;
+  var blockBBox = new Float64Array(0);
+  var numBlocks = 0;
+  var blockHead = [];
+  var blockStop = [];
+  function buildBlockIndex(maxNodes, numHoles) {
+    const maxBlocks = Math.ceil((maxNodes + 2 * numHoles) / K) + numHoles + 2;
+    if (blockBBox.length < maxBlocks * 4) blockBBox = new Float64Array(maxBlocks * 4);
+    numBlocks = 0;
+  }
+  function indexSegment(head, stop) {
+    let p = head;
+    do {
+      const b = numBlocks++;
+      blockHead[b] = p;
+      let minX = p.x, minY = p.y, maxX = p.x, maxY = p.y;
+      let k = 0;
+      do {
+        const c = p.next;
+        p.z = b;
+        if (c.x < minX) minX = c.x;
+        if (c.x > maxX) maxX = c.x;
+        if (c.y < minY) minY = c.y;
+        if (c.y > maxY) maxY = c.y;
+        p = c;
+      } while (++k < K && p !== stop);
+      blockStop[b] = p;
+      const g = b * 4;
+      blockBBox[g] = minX;
+      blockBBox[g + 1] = minY;
+      blockBBox[g + 2] = maxX;
+      blockBBox[g + 3] = maxY;
+    } while (p !== stop);
+  }
+  function growBlock(head, tail) {
+    const g = head.z * 4;
+    if (tail.x < blockBBox[g]) blockBBox[g] = tail.x;
+    if (tail.y < blockBBox[g + 1]) blockBBox[g + 1] = tail.y;
+    if (tail.x > blockBBox[g + 2]) blockBBox[g + 2] = tail.x;
+    if (tail.y > blockBBox[g + 3]) blockBBox[g + 3] = tail.y;
+  }
+  function liveBlockStop(b) {
+    let stop = blockStop[b];
+    while (stop.prev.next !== stop) stop = stop.next;
+    blockStop[b] = stop;
+    return stop;
+  }
+  function liveBlockHead(b) {
+    let head = blockHead[b];
+    while (head.prev.next !== head) head = head.next;
+    blockHead[b] = head;
+    return head;
+  }
+  function findHoleBridge(hole, outerNode) {
+    let p = outerNode;
+    const hx = hole.x;
+    const hy = hole.y;
+    let qx = -Infinity;
+    let m;
+    if (equals(hole, p)) return p;
+    for (let b = 0, g = 0; b < numBlocks; b++, g += 4) {
+      if (hy < blockBBox[g + 1] || hy > blockBBox[g + 3] || blockBBox[g] > hx || blockBBox[g + 2] <= qx) continue;
+      const stop = liveBlockStop(b);
+      p = liveBlockHead(b);
+      do {
+        if (p.prev.next === p) {
+          if (equals(hole, p.next)) return p.next;
+          else if (hy <= p.y && hy >= p.next.y && p.next.y !== p.y) {
+            const x = p.x + (hy - p.y) * (p.next.x - p.x) / (p.next.y - p.y);
+            if (x <= hx && x > qx) {
+              qx = x;
+              m = p.x < p.next.x ? p : p.next;
+              if (x === hx) return m;
+            }
+          }
+        }
+        p = p.next;
+      } while (p !== stop);
+    }
+    if (!m) return null;
+    const mx = m.x;
+    const my = m.y;
+    const tminY = Math.min(hy, my);
+    const tmaxY = Math.max(hy, my);
+    let tanMin = Infinity;
+    for (let b = 0, g = 0; b < numBlocks; b++, g += 4) {
+      if (blockBBox[g + 2] < mx || blockBBox[g] > hx || blockBBox[g + 3] < tminY || blockBBox[g + 1] > tmaxY) continue;
+      const stop = liveBlockStop(b);
+      p = liveBlockHead(b);
+      do {
+        if (p.prev.next === p && hx >= p.x && p.x >= mx && hx !== p.x && // skip dead nodes
+        pointInTriangle(hy < my ? hx : qx, hy, mx, my, hy < my ? qx : hx, hy, p.x, p.y)) {
+          const tan = Math.abs(hy - p.y) / (hx - p.x);
+          if ((locallyInside(p, hole) || p.y === hy && p.next.y === hy && p.next.x > hx) && (tan < tanMin || tan === tanMin && (p.x > m.x || p.x === m.x && sectorContainsSector(m, p)))) {
+            m = p;
+            tanMin = tan;
+          }
+        }
+        p = p.next;
+      } while (p !== stop);
+    }
+    return m;
+  }
+  function sectorContainsSector(m, p) {
+    return area(m.prev, m, p.prev) < 0 && area(p.next, m, m.next) < 0;
+  }
+  var sortArr = [];
+  var sortBuf = [];
+  var zArr = new Uint32Array(0);
+  var zBuf = new Uint32Array(0);
+  var counts = new Uint32Array(256);
+  function indexCurve(start, minX, minY, invSize) {
+    let p = start;
+    let n = 0;
+    do {
+      p.z = zOrder(p.x, p.y, minX, minY, invSize);
+      sortArr[n++] = p;
+      p = p.next;
+    } while (p !== start);
+    sortNodes(n);
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      const node = sortArr[i];
+      node.prevZ = prev;
+      if (prev) prev.nextZ = node;
+      prev = node;
+    }
+    prev.nextZ = null;
+    sortArr.fill(
+      /** @type {Node} */
+      /** @type {unknown} */
+      null,
+      0,
+      n
+    );
+    sortBuf.fill(
+      /** @type {Node} */
+      /** @type {unknown} */
+      null,
+      0,
+      n
+    );
+  }
+  function sortNodes(n) {
+    if (n <= 32) {
+      for (let i = 1; i < n; i++) {
+        const node = sortArr[i], z = node.z;
+        let j = i - 1;
+        while (j >= 0 && sortArr[j].z > z) {
+          sortArr[j + 1] = sortArr[j];
+          j--;
+        }
+        sortArr[j + 1] = node;
+      }
+      return;
+    }
+    if (zArr.length < n) {
+      zArr = new Uint32Array(n);
+      zBuf = new Uint32Array(n);
+      sortBuf = new Array(n);
+    }
+    for (let i = 0; i < n; i++) zArr[i] = sortArr[i].z;
+    radixPass(n, sortArr, zArr, sortBuf, zBuf, 0);
+    radixPass(n, sortBuf, zBuf, sortArr, zArr, 8);
+    radixPass(n, sortArr, zArr, sortBuf, zBuf, 16);
+    radixPass(n, sortBuf, zBuf, sortArr, zArr, 24);
+  }
+  function radixPass(n, src, srcZ, dst, dstZ, shift) {
+    counts.fill(0);
+    for (let i = 0; i < n; i++) counts[srcZ[i] >>> shift & 255]++;
+    let sum = 0;
+    for (let b = 0; b < 256; b++) {
+      const c = counts[b];
+      counts[b] = sum;
+      sum += c;
+    }
+    for (let i = 0; i < n; i++) {
+      const z = srcZ[i];
+      const pos = counts[z >>> shift & 255]++;
+      dst[pos] = src[i];
+      dstZ[pos] = z;
+    }
+  }
+  function zOrder(x, y, minX, minY, invSize) {
+    x = (x - minX) * invSize | 0;
+    y = (y - minY) * invSize | 0;
+    x = (x | x << 8) & 16711935;
+    x = (x | x << 4) & 252645135;
+    x = (x | x << 2) & 858993459;
+    x = (x | x << 1) & 1431655765;
+    y = (y | y << 8) & 16711935;
+    y = (y | y << 4) & 252645135;
+    y = (y | y << 2) & 858993459;
+    y = (y | y << 1) & 1431655765;
+    return x | y << 1;
+  }
+  function getLeftmost(start) {
+    let p = start, leftmost = start;
+    do {
+      if (p.x < leftmost.x || p.x === leftmost.x && p.y < leftmost.y) leftmost = p;
+      p = p.next;
+    } while (p !== start);
+    return leftmost;
+  }
+  function pointInTriangle(ax, ay, bx, by, cx, cy, px, py) {
+    return (cx - px) * (ay - py) >= (ax - px) * (cy - py) && (ax - px) * (by - py) >= (bx - px) * (ay - py) && (bx - px) * (cy - py) >= (cx - px) * (by - py);
+  }
+  function isValidDiagonal(a, b) {
+    const zeroLength = equals(a, b) && area(a.prev, a, a.next) > 0 && area(b.prev, b, b.next) > 0;
+    return a.next.i !== b.i && (zeroLength || locallyInside(a, b) && locallyInside(b, a) && // // locally visible
+    (area(a.prev, a, b.prev) !== 0 || area(a, b.prev, b) !== 0)) && // no opposite-facing sectors
+    !intersectsPolygon(a, b) && (zeroLength || middleInside(a, b));
+  }
+  function area(p, q, r) {
+    return (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
+  }
+  function equals(p1, p2) {
+    return p1.x === p2.x && p1.y === p2.y;
+  }
+  function intersects(p1, q1, p2, q2, includeBoundary = true) {
+    const o1 = area(p1, q1, p2);
+    const o2 = area(p1, q1, q2);
+    const o3 = area(p2, q2, p1);
+    const o4 = area(p2, q2, q1);
+    if ((o1 > 0 && o2 < 0 || o1 < 0 && o2 > 0) && (o3 > 0 && o4 < 0 || o3 < 0 && o4 > 0)) return true;
+    if (!includeBoundary) return false;
+    if (o1 === 0 && onSegment(p1, p2, q1)) return true;
+    if (o2 === 0 && onSegment(p1, q2, q1)) return true;
+    if (o3 === 0 && onSegment(p2, p1, q2)) return true;
+    if (o4 === 0 && onSegment(p2, q1, q2)) return true;
+    return false;
+  }
+  function onSegment(p, q, r) {
+    return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) && q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y);
+  }
+  function intersectsPolygon(a, b) {
+    const minX = Math.min(a.x, b.x);
+    const maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+    let p = a;
+    do {
+      const n = p.next;
+      if (p.x > maxX && n.x > maxX || p.x < minX && n.x < minX || p.y > maxY && n.y > maxY || p.y < minY && n.y < minY) {
+        p = n;
+        continue;
+      }
+      if (p.i !== a.i && n.i !== a.i && p.i !== b.i && n.i !== b.i && intersects(p, n, a, b)) return true;
+      p = n;
+    } while (p !== a);
+    return false;
+  }
+  function locallyInside(a, b) {
+    return area(a.prev, a, a.next) < 0 ? area(a, b, a.next) >= 0 && area(a, a.prev, b) >= 0 : area(a, b, a.prev) < 0 || area(a, a.next, b) < 0;
+  }
+  function middleInside(a, b) {
+    let p = a;
+    let inside = false;
+    const px = (a.x + b.x) / 2;
+    const py = (a.y + b.y) / 2;
+    do {
+      const n = p.next;
+      if (p.y > py !== n.y > py && px < (n.x - p.x) * (py - p.y) / (n.y - p.y) + p.x)
+        inside = !inside;
+      p = n;
+    } while (p !== a);
+    return inside;
+  }
+  function splitPolygon(a, b) {
+    const a2 = createNode(a.i, a.x, a.y), b2 = createNode(b.i, b.x, b.y), an = a.next, bp = b.prev;
+    a.next = b;
+    b.prev = a;
+    a2.next = an;
+    an.prev = a2;
+    b2.next = a2;
+    a2.prev = b2;
+    bp.next = b2;
+    b2.prev = bp;
+    return b2;
+  }
+  function insertNode(i, x, y, last) {
+    const p = createNode(i, x, y);
+    if (!last) {
+      p.prev = p;
+      p.next = p;
+    } else {
+      p.next = last.next;
+      p.prev = last;
+      last.next.prev = p;
+      last.next = p;
+    }
+    return p;
+  }
+  function removeNode(p) {
+    p.next.prev = p.prev;
+    p.prev.next = p.next;
+    if (p.prevZ) p.prevZ.nextZ = p.nextZ;
+    if (p.nextZ) p.nextZ.prevZ = p.prevZ;
+    if (indexActive) growBlock(p.prev, p.next);
+  }
+  function createNode(i, x, y) {
+    return (
+      /** @type {Node} */
+      /** @type {unknown} */
+      {
+        i,
+        // vertex index in coordinates array
+        x,
+        y,
+        // vertex coordinates
+        prev: null,
+        // previous and next vertex nodes in a polygon ring
+        next: null,
+        z: 0,
+        // z-order curve value; doubles as owning block in the hole-bridge index during eliminateHoles
+        prevZ: null,
+        // previous and next nodes in z-order
+        nextZ: null
+      }
+    );
+  }
+  function signedArea(data, start, end, dim) {
+    let sum = 0;
+    for (let i = start, j = end - dim; i < end; i += dim) {
+      sum += (data[j] - data[i]) * (data[i + 1] + data[j + 1]);
+      j = i;
+    }
+    return sum;
+  }
+
+  // web/studio/renderer-webgl.js
+  var FACE_STRIDE = 13;
+  var EDGE_STRIDE = 6;
+  var GRID_STRIDE = 6;
+  var PATTERN = {
+    paint: 0,
+    brick: 1,
+    block: 2,
+    timber: 3,
+    zinc: 4,
+    tile: 5,
+    glass: 6,
+    grass: 7,
+    sand: 8,
+    asphalt: 9,
+    metal: 10,
+    ceramic: 11,
+    image: 12
+  };
+  var FACE_VERTEX = `#version 300 es
+layout(location=0) in vec3 aPosition;
+layout(location=1) in vec3 aColor;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec4 aMeta; // pattern, tile, selected, hover
+layout(location=4) in float aGlass;
+out vec3 vColor;
+out vec2 vUv;
+out float vTile;
+flat out int vPattern;
+flat out vec3 vFlags;
+void main() {
+  vColor = aColor;
+  vUv = aUv;
+  vTile = max(aMeta.y, 0.001);
+  vPattern = int(aMeta.x + 0.5);
+  vFlags = vec3(aMeta.z, aMeta.w, aGlass);
+  gl_Position = vec4(aPosition, 1.0);
+}`;
+  var FACE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 vColor;
+in vec2 vUv;
+in float vTile;
+flat in int vPattern;
+flat in vec3 vFlags;
+out vec4 outColor;
+
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float gridLine(vec2 f, float w) {
+  vec2 d = min(f, 1.0 - f);
+  float m = min(d.x, d.y);
+  return 1.0 - smoothstep(w * 0.5, w, m);
+}
+
+float lineAt(float x, float px) {
+  float w = max(px * 1.2, 1e-5);
+  float d = min(fract(x), 1.0 - fract(x));
+  return 1.0 - smoothstep(0.0, w, d);
+}
+
+float patternShade(int pattern, vec2 uv) {
+  vec2 px = fwidth(uv);
+  float shade = 1.0;
+  if (pattern == 1) { // brick
+    float row = floor(uv.y * 3.0);
+    float cx = uv.x + mod(row, 2.0) * 0.5;
+    float cy = uv.y * 3.0;
+    float line = max(lineAt(cx, px.x), lineAt(cy, px.y * 3.0));
+    shade = 1.0 - 0.34 * line;
+  } else if (pattern == 2) { // block / AAC
+    float line = max(lineAt(uv.x * 1.5, px.x * 1.5), lineAt(uv.y * 1.5, px.y * 1.5));
+    shade = 1.0 - 0.28 * line;
+  } else if (pattern == 3) { // timber planks
+    float plank = lineAt(uv.x * 3.0, px.x * 3.0);
+    float grain = hash21(floor(uv * vec2(3.0, 24.0)));
+    shade = 1.0 - 0.30 * plank - 0.06 * grain;
+  } else if (pattern == 4) { // zinc seams
+    shade = 1.0 - 0.25 * lineAt(uv.x * 2.0, px.x * 2.0);
+  } else if (pattern == 5) { // roof tiles
+    float row = floor(uv.y * 1.5);
+    float cx = uv.x * 1.5 + mod(row, 2.0) * 0.5;
+    float cy = uv.y * 1.5;
+    float line = max(lineAt(cx, px.x * 1.5), lineAt(cy, px.y * 1.5));
+    shade = 1.0 - 0.32 * line;
+  } else if (pattern == 7 || pattern == 8 || pattern == 9) {
+    float cell = pattern == 7 ? 16.0 : pattern == 8 ? 24.0 : 20.0;
+    float base = pattern == 7 ? 0.86 : pattern == 8 ? 0.92 : 0.90;
+    float amp = pattern == 7 ? 0.18 : pattern == 8 ? 0.10 : 0.16;
+    shade = base + amp * hash21(floor(uv * cell));
+    shade = mix(shade, 1.0, smoothstep(0.12, 0.40, max(px.x, px.y)));
+  } else if (pattern == 10) {
+    shade = 0.94 + 0.06 * sin(uv.y * 60.0);
+  } else if (pattern == 11) {
+    float line = max(lineAt(uv.x * 1.5, px.x * 1.5), lineAt(uv.y * 1.5, px.y * 1.5));
+    shade = 1.0 - 0.18 * line;
+  } else if (pattern == 12) { // uploaded image placeholder until the atlas lands
+    float c = mod(floor(uv.x * 3.0) + floor(uv.y * 3.0), 2.0);
+    shade = 0.90 + 0.10 * c;
+  }
+  return shade;
+}
+
+void main() {
+  vec3 base = vColor;
+  float shade = patternShade(vPattern, vUv / vTile);
+  base *= shade;
+  if (vFlags.x > 0.5) {
+    float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.08));
+    base = mix(base, vec3(0.78, 0.47, 0.21), 0.22 + 0.18 * stripe);
+  } else if (vFlags.y > 0.5) {
+    base = mix(base, vec3(0.94, 0.57, 0.23), 0.14);
+  }
+  float alpha = vFlags.z > 0.5 ? 0.26 : 1.0;
+  outColor = vec4(base, alpha);
+}`;
+  var EDGE_VERTEX = `#version 300 es
+layout(location=0) in vec3 aPosition;
+layout(location=1) in vec3 aColor;
+out vec3 vColor;
+void main() {
+  vColor = aColor;
+  gl_Position = vec4(aPosition, 1.0);
+}`;
+  var EDGE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 outColor;
+void main() { outColor = vec4(vColor, 1.0); }`;
+  var BG_VERTEX = `#version 300 es
+layout(location=0) in vec2 aPosition;
+out vec2 vUv;
+void main() {
+  vUv = aPosition * 0.5 + 0.5;
+  gl_Position = vec4(aPosition, 0.0, 1.0);
+}`;
+  var BG_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform vec3 uTop;
+uniform vec3 uBottom;
+out vec4 outColor;
+void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
+  var FloatMesh = class {
+    /** @param {number} stride */
+    constructor(stride) {
+      this.stride = stride;
+      this.data = new Float32Array(1024 * stride);
+      this.vertices = 0;
+    }
+    reset() {
+      this.vertices = 0;
+    }
+    /** @param {number} count */
+    ensure(count) {
+      const needed = (this.vertices + count) * this.stride;
+      if (needed <= this.data.length) return;
+      let size = this.data.length * 2;
+      while (size < needed) size *= 2;
+      const next = new Float32Array(size);
+      next.set(this.data.subarray(0, this.vertices * this.stride));
+      this.data = next;
+    }
+    view() {
+      return this.data.subarray(0, this.vertices * this.stride);
+    }
+  };
+  function hexRgb(hex) {
+    const value = parseInt(String(hex || "#d7d9db").slice(1), 16);
+    if (!Number.isFinite(value)) return [0.84, 0.85, 0.86];
+    return [(value >> 16 & 255) / 255, (value >> 8 & 255) / 255, (value & 255) / 255];
+  }
+  function shadeRgb(hex, multiplier) {
+    const [r, g, b] = hexRgb(hex);
+    return [r * multiplier, g * multiplier, b * multiplier];
+  }
+  var ndcX = (x, width) => x / width * 2 - 1;
+  var ndcY = (y, height) => 1 - y / height * 2;
+  function depthRange(hits) {
+    let min = Infinity, max = -Infinity;
+    for (const face of hits) {
+      for (const point of face.points) {
+        const depth = point[2];
+        if (!Number.isFinite(depth)) continue;
+        if (depth < min) min = depth;
+        if (depth > max) max = depth;
+      }
+    }
+    if (!Number.isFinite(min)) return { min: 0, span: 1 };
+    const span = max - min;
+    return { min, span: span > 1e-7 ? span : 1 };
+  }
+  function ndcDepth(depth, range) {
+    if (!Number.isFinite(depth)) return 0;
+    return Math.max(0, Math.min(1, (depth - range.min) / range.span));
+  }
+  function faceUvs(face) {
+    const world = face.world && face.world.length === face.points.length ? face.world : null;
+    if (!world || world.length < 3) {
+      return face.points.map((point) => [point[0] / 100, point[1] / 100]);
+    }
+    const origin = world[0];
+    let u = null;
+    for (let index = 1; index < world.length; index += 1) {
+      const delta = [world[index][0] - origin[0], world[index][1] - origin[1], world[index][2] - origin[2]];
+      const length = Math.hypot(delta[0], delta[1], delta[2]);
+      if (length > 1e-6) {
+        u = delta.map((value) => value / length);
+        break;
+      }
+    }
+    const normal = u ? faceNormal(world) : null;
+    if (!u || !normal) return face.points.map((point) => [point[0] / 100, point[1] / 100]);
+    const cross = [
+      normal[1] * u[2] - normal[2] * u[1],
+      normal[2] * u[0] - normal[0] * u[2],
+      normal[0] * u[1] - normal[1] * u[0]
+    ];
+    const crossLength = Math.hypot(cross[0], cross[1], cross[2]);
+    if (crossLength < 1e-6) return face.points.map((point) => [point[0] / 100, point[1] / 100]);
+    const v = cross.map((value) => value / crossLength);
+    return world.map((point) => {
+      const delta = [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]];
+      return [dotPoint(delta, u), dotPoint(delta, v)];
+    });
+  }
+  function pocketRimSet(hits) {
+    const floors = new Map(hits.filter((face) => face.object.opening_id && face.object.surface_role === "pocket").map((face) => [face.object.opening_id, face.object]));
+    const rim = /* @__PURE__ */ new Set();
+    if (!floors.size) return rim;
+    const key = (a, b) => {
+      const first = a.map((value) => Math.round(value * 1e4) / 1e4);
+      const second = b.map((value) => Math.round(value * 1e4) / 1e4);
+      return JSON.stringify([first, second].sort());
+    };
+    for (const face of hits) {
+      const object = face.object;
+      const floor = floors.get(object?.opening_id);
+      if (!floor || object.surface_role !== "side" || face.world.length < 2) continue;
+      const origin = object.opening_origin || floor.opening_origin || [floor.x, floor.y, floor.z];
+      const normal = surfaceNormal(floor);
+      const onPlane = (point) => Math.abs(dotPoint([
+        point[0] - origin[0],
+        point[1] - origin[1],
+        point[2] - origin[2]
+      ], normal)) < 1e-4;
+      for (let index = 0; index < face.world.length; index += 1) {
+        const next = (index + 1) % face.world.length;
+        if (onPlane(face.world[index]) && onPlane(face.world[next]))
+          rim.add(key(face.world[index], face.world[next]));
+      }
+    }
+    return rim;
+  }
+  function faceColor(face, options) {
+    const showHidden = options.showHidden ?? state.showHidden;
+    const inside = options.inside ?? state.inside;
+    const hiddenFace = showHidden && face.object.hidden;
+    const grayFace = showHidden && !face.object.hidden;
+    const outside = Boolean(inside) && face.object.container?.id !== inside;
+    if (hiddenFace) return shadeRgb("#e8932a", Math.max(0.8, face.tone));
+    if (grayFace || outside) return shadeRgb("#aeb4ba", face.tone);
+    return shadeRgb(face.object.color, face.section ? 0.9 : face.tone);
+  }
+  function isGlass(face, options) {
+    const showHidden = options.showHidden ?? state.showHidden;
+    const inside = options.inside ?? state.inside;
+    const hiddenFace = showHidden && face.object.hidden;
+    const grayFace = showHidden && !face.object.hidden;
+    const outside = Boolean(inside) && face.object.container?.id !== inside;
+    return face.object.material === "glass" && !hiddenFace && !grayFace && !outside && !face.section;
+  }
+  function patternFor(face) {
+    const preset = face.object.material ? materialById.get(face.object.material) : null;
+    return PATTERN[preset?.pattern] ?? 0;
+  }
+  function tileFor(face) {
+    const preset = face.object.material ? materialById.get(face.object.material) : null;
+    const meters = (preset?.tileCm ?? face.object.material_scale ?? 30) / 100;
+    return meters > 1e-3 ? meters : 0.3;
+  }
+  function edgeColor(face, options, selected, dark) {
+    const showHidden = options.showHidden ?? state.showHidden;
+    if (showHidden && face.object.hidden) return "#e8932a";
+    if (face.section) return "#c87936";
+    if (showHidden) return "#7f8a94";
+    if (selected.has(targetId(face.object))) return "#c87936";
+    return dark ? "#aeb3b7" : "#4f5150";
+  }
+  function edgeWidth(face, options, selected) {
+    const showHidden = options.showHidden ?? state.showHidden;
+    if (showHidden && face.object.hidden) return 1.6;
+    if (face.section) return 1.35;
+    return selected.has(targetId(face.object)) ? 1.65 : 0.8;
+  }
+  function flatPoints(points) {
+    const flat = [];
+    for (const point of points) flat.push(point[0], point[1]);
+    return flat;
+  }
+  function compile(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+      throw new Error("Shader compile failed: " + gl.getShaderInfoLog(shader));
+    return shader;
+  }
+  function link(gl, vertex, fragment) {
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex));
+    gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw new Error("Program link failed: " + gl.getProgramInfoLog(program));
+    return program;
+  }
+  function buffer(gl, data) {
+    const handle = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, handle);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    return handle;
+  }
+  function vao(gl, program, handle, attributes, stride) {
+    const vertexArray = gl.createVertexArray();
+    gl.bindVertexArray(vertexArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, handle);
+    for (const attribute of attributes) {
+      gl.enableVertexAttribArray(attribute.location);
+      gl.vertexAttribPointer(
+        attribute.location,
+        attribute.size,
+        gl.FLOAT,
+        false,
+        stride * 4,
+        attribute.offset * 4
+      );
+    }
+    gl.bindVertexArray(null);
+    return vertexArray;
+  }
+  function createWebGL2Renderer() {
+    let canvas2 = null;
+    let gl = null;
+    let faceProgram = null, edgeProgram = null, bgProgram = null;
+    let faceBuffer = null, edgeBuffer = null, gridBuffer = null, bgBuffer = null;
+    let faceVao = null, edgeVao = null, gridVao = null, bgVao = null;
+    let bgTop = null, bgBottom = null;
+    const faces = new FloatMesh(FACE_STRIDE);
+    const glass = new FloatMesh(FACE_STRIDE);
+    const edges = new FloatMesh(EDGE_STRIDE);
+    const grid = new FloatMesh(GRID_STRIDE);
+    const cache = { hits: null, key: "", faceVerts: 0, glassVerts: 0, edgeVerts: 0, gridKey: "" };
+    let lastWidth = 0, lastHeight = 0, lastDpr = 0;
+    function ensure() {
+      if (gl) return true;
+      canvas2 = /** @type {HTMLCanvasElement|null} */
+      document.getElementById("viewport-gl");
+      if (!canvas2) return false;
+      gl = /** @type {WebGL2RenderingContext|null} */
+      canvas2.getContext("webgl2", {
+        alpha: false,
+        antialias: true,
+        depth: true,
+        stencil: false,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: false
+      });
+      if (!gl) return false;
+      faceProgram = link(gl, FACE_VERTEX, FACE_FRAGMENT);
+      edgeProgram = link(gl, EDGE_VERTEX, EDGE_FRAGMENT);
+      bgProgram = link(gl, BG_VERTEX, BG_FRAGMENT);
+      bgTop = gl.getUniformLocation(bgProgram, "uTop");
+      bgBottom = gl.getUniformLocation(bgProgram, "uBottom");
+      faceBuffer = buffer(gl, new Float32Array(FACE_STRIDE * 4));
+      edgeBuffer = buffer(gl, new Float32Array(EDGE_STRIDE * 4));
+      gridBuffer = buffer(gl, new Float32Array(GRID_STRIDE * 4));
+      bgBuffer = buffer(gl, new Float32Array([-1, -1, 3, -1, -1, 3]));
+      faceVao = vao(gl, faceProgram, faceBuffer, [
+        { location: 0, size: 3, offset: 0 },
+        { location: 1, size: 3, offset: 3 },
+        { location: 2, size: 2, offset: 6 },
+        { location: 3, size: 4, offset: 8 },
+        { location: 4, size: 1, offset: 12 }
+      ], FACE_STRIDE);
+      edgeVao = vao(gl, edgeProgram, edgeBuffer, [
+        { location: 0, size: 3, offset: 0 },
+        { location: 1, size: 3, offset: 3 }
+      ], EDGE_STRIDE);
+      gridVao = vao(gl, edgeProgram, gridBuffer, [
+        { location: 0, size: 3, offset: 0 },
+        { location: 1, size: 3, offset: 3 }
+      ], GRID_STRIDE);
+      bgVao = vao(gl, bgProgram, bgBuffer, [{ location: 0, size: 2, offset: 0 }], 2);
+      return true;
+    }
+    function resize(viewport) {
+      const dpr = viewport.dpr || 1;
+      const width = Math.max(1, Math.round(viewport.width * dpr));
+      const height = Math.max(1, Math.round(viewport.height * dpr));
+      if (!canvas2 || width !== lastWidth || height !== lastHeight || dpr !== lastDpr) {
+        if (canvas2) {
+          canvas2.width = width;
+          canvas2.height = height;
+        }
+        lastWidth = width;
+        lastHeight = height;
+        lastDpr = dpr;
+      }
+      if (gl) gl.viewport(0, 0, width, height);
+    }
+    function build(hits, options, viewport) {
+      faces.reset();
+      glass.reset();
+      edges.reset();
+      const width = viewport.width, height = viewport.height;
+      const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== "light";
+      const selected = options.selected || state.selected;
+      const hoverKey = options.hoverKey ?? state.hoverKey;
+      const range = depthRange(hits);
+      const rim = pocketRimSet(hits);
+      const segmentKey = (a, b) => {
+        const first = a.map((value) => Math.round(value * 1e4) / 1e4);
+        const second = b.map((value) => Math.round(value * 1e4) / 1e4);
+        return JSON.stringify([first, second].sort());
+      };
+      for (const face of hits) {
+        if (face.points.length < 3) continue;
+        const color = faceColor(face, options);
+        const glassFace = isGlass(face, options);
+        const pattern = patternFor(face);
+        const tile = tileFor(face);
+        const uvs = faceUvs(face);
+        const isSelected = selected.has(targetId(face.object));
+        const hovered = !isSelected && hoverKey && (hoverKey === face.key || face.smooth && hoverKey === face.object.id);
+        const target = glassFace ? glass : faces;
+        const triangles = earcut(flatPoints(face.points));
+        if (triangles.length) {
+          target.ensure(triangles.length);
+          for (const index of triangles) {
+            const point = face.points[index];
+            const uv = uvs[index] || [0, 0];
+            const offset = target.vertices * FACE_STRIDE;
+            const data = target.data;
+            data[offset] = ndcX(point[0], width);
+            data[offset + 1] = ndcY(point[1], height);
+            data[offset + 2] = ndcDepth(point[2], range);
+            data[offset + 3] = color[0];
+            data[offset + 4] = color[1];
+            data[offset + 5] = color[2];
+            data[offset + 6] = uv[0];
+            data[offset + 7] = uv[1];
+            data[offset + 8] = pattern;
+            data[offset + 9] = tile;
+            data[offset + 10] = isSelected ? 1 : 0;
+            data[offset + 11] = hovered ? 1 : 0;
+            data[offset + 12] = glassFace ? 1 : 0;
+            target.vertices += 1;
+          }
+        }
+        if (face.smooth || face.quiet) continue;
+        const stroke = hexRgb(edgeColor(face, options, selected, dark));
+        const thickness = Math.max(0.7, edgeWidth(face, options, selected));
+        const world = face.world;
+        for (let index = 0; index < face.points.length; index += 1) {
+          if (face.edges && !face.edges[index]) continue;
+          if (face.hiddenEdgeIndices?.has(index)) continue;
+          const next = (index + 1) % face.points.length;
+          if (rim.size && world.length === face.points.length && rim.has(segmentKey(world[index], world[next]))) continue;
+          const a = face.points[index], b = face.points[next];
+          const hides = face.edgeHides?.[index];
+          const ranges = hides?.length ? hides.map((rangeItem) => [Math.max(0, rangeItem[0]), Math.min(1, rangeItem[1])]) : [[0, 1]];
+          for (const [from, to] of ranges) {
+            if (to - from < 1e-4) continue;
+            const ax = a[0] + (b[0] - a[0]) * from, ay = a[1] + (b[1] - a[1]) * from;
+            const bx = a[0] + (b[0] - a[0]) * to, by = a[1] + (b[1] - a[1]) * to;
+            const az = a[2] + (b[2] - a[2]) * from, bz = a[2] + (b[2] - a[2]) * to;
+            pushEdge(
+              edges,
+              ax,
+              ay,
+              az,
+              bx,
+              by,
+              bz,
+              stroke,
+              thickness,
+              width,
+              height,
+              range
+            );
+          }
+        }
+      }
+      cache.faceVerts = faces.vertices;
+      cache.glassVerts = glass.vertices;
+      cache.edgeVerts = edges.vertices;
+    }
+    function pushEdge(mesh, ax, ay, az, bx, by, bz, color, thickness, width, height, range) {
+      const dx = bx - ax, dy = by - ay;
+      const length = Math.hypot(dx, dy);
+      if (length < 1e-6) return;
+      const half = thickness * 0.5;
+      const nx = -dy / length * half, ny = dx / length * half;
+      const z1 = ndcDepth(az, range) - 2e-4;
+      const z2 = ndcDepth(bz, range) - 2e-4;
+      const ax1 = ndcX(ax + nx, width), ay1 = ndcY(ay + ny, height);
+      const ax2 = ndcX(ax - nx, width), ay2 = ndcY(ay - ny, height);
+      const bx1 = ndcX(bx + nx, width), by1 = ndcY(by + ny, height);
+      const bx2 = ndcX(bx - nx, width), by2 = ndcY(by - ny, height);
+      const quad = [
+        [ax1, ay1, z1],
+        [bx1, by1, z2],
+        [bx2, by2, z2],
+        [ax1, ay1, z1],
+        [bx2, by2, z2],
+        [ax2, ay2, z1]
+      ];
+      mesh.ensure(6);
+      for (const [x, y, z] of quad) {
+        const offset = mesh.vertices * EDGE_STRIDE;
+        const data = mesh.data;
+        data[offset] = x;
+        data[offset + 1] = y;
+        data[offset + 2] = z;
+        data[offset + 3] = color[0];
+        data[offset + 4] = color[1];
+        data[offset + 5] = color[2];
+        mesh.vertices += 1;
+      }
+    }
+    function buildGrid(viewport, dark) {
+      const key = viewport.width + "x" + viewport.height + (dark ? "d" : "l");
+      if (cache.gridKey === key) return;
+      cache.gridKey = key;
+      grid.reset();
+      const segments = gridSegments(viewport.width, viewport.height);
+      for (const segment of segments) {
+        const color = hexRgb(segment.color);
+        const a = segment.a, b = segment.b;
+        grid.ensure(2);
+        for (const point of [a, b]) {
+          const offset = grid.vertices * GRID_STRIDE;
+          const data = grid.data;
+          data[offset] = ndcX(point[0], viewport.width);
+          data[offset + 1] = ndcY(point[1], viewport.height);
+          data[offset + 2] = 0;
+          data[offset + 3] = color[0];
+          data[offset + 4] = color[1];
+          data[offset + 5] = color[2];
+          grid.vertices += 1;
+        }
+      }
+      cache.gridVerts = grid.vertices;
+    }
+    function upload(mesh, handle) {
+      if (!mesh.vertices) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, handle);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.view(), gl.DYNAMIC_DRAW);
+    }
+    return {
+      id: "webgl2",
+      label: "WebGL2",
+      available: () => ensure(),
+      render(hits, viewport, options = {}) {
+        if (!ensure() || !gl) throw new Error("WebGL2 unavailable");
+        resize(viewport);
+        const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== "light";
+        const key = [
+          options.hoverKey || "",
+          [...options.selected || state.selected].sort().join(","),
+          options.showHidden ?? state.showHidden,
+          options.inside ?? state.inside,
+          viewport.width,
+          viewport.height
+        ].join("|");
+        if (cache.hits !== hits || cache.key !== key) {
+          build(hits, options, viewport);
+          cache.hits = hits;
+          cache.key = key;
+        }
+        if (options.grid !== false) buildGrid(viewport, dark);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        gl.useProgram(bgProgram);
+        gl.uniform3fv(bgTop, dark ? [0.208, 0.227, 0.239] : [0.949, 0.957, 0.957]);
+        gl.uniform3fv(bgBottom, dark ? [0.137, 0.153, 0.165] : [0.831, 0.863, 0.867]);
+        gl.bindVertexArray(bgVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (grid.vertices) {
+          upload(grid, gridBuffer);
+          gl.useProgram(edgeProgram);
+          gl.bindVertexArray(gridVao);
+          gl.drawArrays(gl.LINES, 0, grid.vertices);
+        }
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LESS);
+        gl.depthMask(true);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1, 1);
+        gl.disable(gl.BLEND);
+        gl.useProgram(faceProgram);
+        if (faces.vertices) {
+          upload(faces, faceBuffer);
+          gl.bindVertexArray(faceVao);
+          gl.drawArrays(gl.TRIANGLES, 0, faces.vertices);
+        }
+        if (glass.vertices) {
+          upload(glass, faceBuffer);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+          gl.bindVertexArray(faceVao);
+          gl.drawArrays(gl.TRIANGLES, 0, glass.vertices);
+          gl.disable(gl.BLEND);
+          gl.depthMask(true);
+        }
+        if (edges.vertices) {
+          upload(edges, edgeBuffer);
+          gl.useProgram(edgeProgram);
+          gl.polygonOffset(-1, -1);
+          gl.depthFunc(gl.LEQUAL);
+          gl.bindVertexArray(edgeVao);
+          gl.drawArrays(gl.TRIANGLES, 0, edges.vertices);
+        }
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.bindVertexArray(null);
+      },
+      dispose() {
+        if (!gl) return;
+        gl.deleteProgram(faceProgram);
+        gl.deleteProgram(edgeProgram);
+        gl.deleteProgram(bgProgram);
+        gl.deleteBuffer(faceBuffer);
+        gl.deleteBuffer(edgeBuffer);
+        gl.deleteBuffer(gridBuffer);
+        gl.deleteBuffer(bgBuffer);
+        gl.deleteVertexArray(faceVao);
+        gl.deleteVertexArray(edgeVao);
+        gl.deleteVertexArray(gridVao);
+        gl.deleteVertexArray(bgVao);
+        gl = null;
+      }
+    };
+  }
+
   // web/studio/viewport.js
   function bounds(points) {
     const min = [Infinity, Infinity, Infinity];
@@ -6214,11 +7575,11 @@
         if (visible.length < Math.min(face.length, 3)) continue;
         const points = visible === original ? face.map((i) => projected[i]) : visible.map(projection);
         if (points.some((point) => !Number.isFinite(point[0]))) continue;
-        const area = points.reduce((sum, p, i) => {
+        const area2 = points.reduce((sum, p, i) => {
           const q = points[(i + 1) % points.length];
           return sum + p[0] * q[1] - q[0] * p[1];
         }, 0);
-        if (face.length > 2 && (Math.abs(area) < 1e-6 || projection !== stagePoint && area > 0 && object.height)) continue;
+        if (face.length > 2 && (Math.abs(area2) < 1e-6 || projection !== stagePoint && area2 > 0 && object.height)) continue;
         let tone = 1, top = false;
         if (mesh.faces.length) {
           const heights = face.map((i) => mesh.vertices[i][2]);
@@ -6375,8 +7736,8 @@
       const determinant = side(a, b, c);
       const dx = ((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / determinant;
       const dy = ((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / determinant;
-      const area = points.reduce((sum, point, i) => sum + side([0, 0], point, points[(i + 1) % points.length]), 0);
-      return { points, sign: Math.sign(area), box: bounds(points), depth: ([x, y]) => a[2] + dx * (x - a[0]) + dy * (y - a[1]) };
+      const area2 = points.reduce((sum, point, i) => sum + side([0, 0], point, points[(i + 1) % points.length]), 0);
+      return { points, sign: Math.sign(area2), box: bounds(points), depth: ([x, y]) => a[2] + dx * (x - a[0]) + dy * (y - a[1]) };
     });
     const edges = faces.map(() => []);
     const incoming = faces.map(() => 0);
@@ -6388,8 +7749,8 @@
         if (!b || a.box.max.slice(0, 2).some((max, k) => max <= b.box.min[k] || b.box.max[k] <= a.box.min[k])) continue;
         const shared = overlap(a, b);
         if (shared.length < 3) continue;
-        const area = shared.reduce((sum, point, k) => sum + side([0, 0], point, shared[(k + 1) % shared.length]), 0);
-        if (Math.abs(area) < 1e-7) continue;
+        const area2 = shared.reduce((sum, point, k) => sum + side([0, 0], point, shared[(k + 1) % shared.length]), 0);
+        if (Math.abs(area2) < 1e-7) continue;
         const delta = shared.reduce((sum, p) => sum + a.depth(p) - b.depth(p), 0) / shared.length;
         if (Math.abs(delta) < 1e-7) continue;
         const back = delta > 0 ? j : i, front = delta > 0 ? i : j;
@@ -6619,7 +7980,7 @@
     const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
     return 0.68 + 0.24 * Math.abs((normal[0] * 0.55 + normal[1] * 0.45) / length);
   }
-  function drawGrid(width, height) {
+  function gridSegments2(width, height) {
     const dark = document.body.dataset.theme !== "light";
     const minor = dark ? "#3f4447" : "#c4cfd1";
     const major = dark ? "#51575b" : "#acb9bd";
@@ -6630,12 +7991,13 @@
       const point = ground([width * i / 4, height * j / 4]);
       if (point) samples.push(point);
     }
-    if (!samples.length) return;
+    if (!samples.length) return [];
     const corners = samples;
     const { min, max } = bounds(corners);
+    const segments = [];
     const gridLine = (start, end, color, weight) => {
       const a = stagePoint(start), b = stagePoint(end);
-      if (Number.isFinite(a[0]) && Number.isFinite(b[0])) strokeLine(a, b, color, weight);
+      if (Number.isFinite(a[0]) && Number.isFinite(b[0])) segments.push({ a, b, color, weight });
     };
     const step = Math.max(1, 10 ** Math.ceil(Math.log10(Math.max(max[0] - min[0], max[1] - min[1]) / 150)));
     for (let x = Math.floor(min[0] / step) * step; x <= max[0]; x += step) {
@@ -6654,6 +8016,11 @@
         y === 0 ? 1.1 : 0.75
       );
     }
+    return segments;
+  }
+  function drawGrid(width, height) {
+    for (const segment of gridSegments2(width, height))
+      strokeLine(segment.a, segment.b, segment.color, segment.weight);
   }
   function svg(name, attributes = {}, content) {
     const element = document.createElementNS(svgNS, name);
@@ -6677,22 +8044,135 @@
     axes.append(svg("circle", { cx: 42, cy: 37, r: 2, fill: "#35404d" }));
     holder.replaceChildren(axes);
   }
-  function draw() {
-    frame = 0;
-    if (state.layout) return;
-    const width = canvas.clientWidth, height = canvas.clientHeight;
-    const pixel = Math.min(2, window.devicePixelRatio || 1);
-    if (!width || !height) return;
-    canvas.width = Math.max(1, Math.round(width * pixel));
-    canvas.height = Math.max(1, Math.round(height * pixel));
-    ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
-    const dark = document.body.dataset.theme !== "light";
+  function rendererViewport(width, height) {
+    return {
+      width,
+      height,
+      dpr: Math.min(2, window.devicePixelRatio || 1),
+      dark: document.body.dataset.theme !== "light"
+    };
+  }
+  function paintCanvasScene(hits, viewport, options = {}) {
+    const { width, height } = viewport;
+    const dpr = viewport.dpr || 1;
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== "light";
     const backdrop = ctx.createLinearGradient(0, 0, 0, height);
     backdrop.addColorStop(0, dark ? "#353a3d" : "#f2f4f4");
     backdrop.addColorStop(1, dark ? "#23272a" : "#d4dcdd");
     ctx.fillStyle = backdrop;
     ctx.fillRect(0, 0, width, height);
-    drawGrid(width, height);
+    if (options.grid !== false) drawGrid(width, height);
+    const selectedSet = options.selected || state.selected;
+    const hoverKey = options.hoverKey ?? state.hoverKey;
+    const showHidden = options.showHidden ?? state.showHidden;
+    const inside = options.inside ?? state.inside;
+    const pocketFloors = new Map(hits.filter((face) => face.object.opening_id && face.object.surface_role === "pocket").map((face) => [face.object.opening_id, face.object]));
+    const segmentKey = (a, b) => {
+      const first = a.map((value) => Math.round(value * 1e4) / 1e4);
+      const second = b.map((value) => Math.round(value * 1e4) / 1e4);
+      return JSON.stringify([first, second].sort());
+    };
+    const pocketRim = /* @__PURE__ */ new Set();
+    if (pocketFloors.size) {
+      for (const face of hits) {
+        const object = face.object;
+        const floor = pocketFloors.get(object?.opening_id);
+        if (!floor || object.surface_role !== "side" || face.world.length < 2) continue;
+        const origin = object.opening_origin || floor.opening_origin || [floor.x, floor.y, floor.z];
+        const normal = surfaceNormal(floor);
+        const onPlane = (point) => Math.abs(dotPoint([
+          point[0] - origin[0],
+          point[1] - origin[1],
+          point[2] - origin[2]
+        ], normal)) < 1e-4;
+        for (let index = 0; index < face.world.length; index++) {
+          const next = (index + 1) % face.world.length;
+          if (onPlane(face.world[index]) && onPlane(face.world[next]))
+            pocketRim.add(segmentKey(face.world[index], face.world[next]));
+        }
+      }
+    }
+    for (const face of hits) {
+      const selected = selectedSet.has(targetId(face.object));
+      const hovered = !selected && hoverKey && (hoverKey === face.key || face.smooth && hoverKey === face.object.id);
+      polygon(face.points);
+      if (face.points.length > 2) {
+        const hiddenFace2 = showHidden && face.object.hidden;
+        const grayFace = showHidden && !face.object.hidden;
+        const outsideContext = Boolean(inside) && face.object.container?.id !== inside;
+        const glassFace = face.object.material === "glass" && !hiddenFace2 && !grayFace && !outsideContext && !face.section;
+        ctx.fillStyle = hiddenFace2 ? shade("#e8932a", Math.max(0.8, face.tone)) : grayFace || outsideContext ? shade("#aeb4ba", face.tone) : shade(face.object.color, face.section ? 0.9 : face.tone);
+        if (glassFace) {
+          ctx.save();
+          ctx.globalAlpha = 0.26;
+          ctx.fill();
+          ctx.restore();
+        } else ctx.fill();
+        if (!showHidden && !outsideContext) drawMaterialTexture(face);
+        if (selected || hovered) {
+          ctx.save();
+          ctx.fillStyle = selected ? selectionPattern : hoverPattern;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      const hiddenFace = showHidden && face.object.hidden;
+      ctx.strokeStyle = hiddenFace ? "#e8932a" : face.section ? "#c87936" : showHidden ? "#7f8a94" : selected ? "#c87936" : dark ? "#aeb3b7" : "#4f5150";
+      ctx.lineWidth = hiddenFace ? 1.6 : face.section ? 1.35 : selected ? 1.65 : 0.8;
+      if (!face.smooth && !face.quiet) {
+        ctx.beginPath();
+        const world = face.world;
+        for (let i = 0; i < face.points.length; i++) {
+          if (face.edges && !face.edges[i]) continue;
+          if (face.hiddenEdgeIndices?.has(i)) continue;
+          const next = (i + 1) % face.points.length;
+          if (pocketRim.size && world.length === face.points.length && pocketRim.has(segmentKey(world[i], world[next]))) continue;
+          const a = face.points[i], b = face.points[next];
+          const hides = face.edgeHides?.[i];
+          if (!hides?.length) {
+            ctx.moveTo(...a.slice(0, 2));
+            ctx.lineTo(...b.slice(0, 2));
+            continue;
+          }
+          const at = (t2) => [a[0] + (b[0] - a[0]) * t2, a[1] + (b[1] - a[1]) * t2];
+          let cursor = 0;
+          for (const range of hides) {
+            const start = Math.max(0, Math.min(1, range[0]));
+            const finish = Math.max(0, Math.min(1, range[1]));
+            if (start - cursor > 1e-4) {
+              ctx.moveTo(...at(cursor));
+              ctx.lineTo(...at(start));
+            }
+            cursor = Math.max(cursor, finish);
+          }
+          if (1 - cursor > 1e-4) {
+            ctx.moveTo(...at(cursor));
+            ctx.lineTo(...at(1));
+          }
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  registerRenderer(createCanvasRenderer(paintCanvasScene));
+  registerRenderer(createWebGL2Renderer());
+  function draw() {
+    frame = 0;
+    if (state.layout) return;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const view = rendererViewport(width, height);
+    const activeRenderer = resolveRenderer();
+    if (activeRenderer.id !== "canvas") {
+      const dpr = view.dpr || 1;
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+    }
     const drag = state.drag;
     const pending = state.drawPending;
     if (state.doc) {
@@ -6751,93 +8231,20 @@
         state.hits = scene(meshes, objects2, stagePoint);
         if (!updates) sceneCache = { meshes, objects: objects2, key: sceneKey, faces: state.hits };
       }
-      const pocketFloors = new Map(state.hits.filter((face) => face.object.opening_id && face.object.surface_role === "pocket").map((face) => [face.object.opening_id, face.object]));
-      const segmentKey = (a, b) => {
-        const first = a.map((value) => Math.round(value * 1e4) / 1e4);
-        const second = b.map((value) => Math.round(value * 1e4) / 1e4);
-        return JSON.stringify([first, second].sort());
-      };
-      const pocketRim = /* @__PURE__ */ new Set();
-      if (pocketFloors.size) {
-        for (const face of state.hits) {
-          const object = face.object;
-          const floor = pocketFloors.get(object?.opening_id);
-          if (!floor || object.surface_role !== "side" || face.world.length < 2) continue;
-          const origin = object.opening_origin || floor.opening_origin || [floor.x, floor.y, floor.z];
-          const normal = surfaceNormal(floor);
-          const onPlane = (point) => Math.abs(dotPoint([
-            point[0] - origin[0],
-            point[1] - origin[1],
-            point[2] - origin[2]
-          ], normal)) < 1e-4;
-          for (let index = 0; index < face.world.length; index++) {
-            const next = (index + 1) % face.world.length;
-            if (onPlane(face.world[index]) && onPlane(face.world[next]))
-              pocketRim.add(segmentKey(face.world[index], face.world[next]));
-          }
-        }
-      }
-      for (const face of state.hits) {
-        const selected = state.selected.has(targetId(face.object));
-        const hovered = !selected && state.hoverKey && (state.hoverKey === face.key || face.smooth && state.hoverKey === face.object.id);
-        polygon(face.points);
-        if (face.points.length > 2) {
-          const hiddenFace2 = state.showHidden && face.object.hidden;
-          const grayFace = state.showHidden && !face.object.hidden;
-          const outsideContext = Boolean(state.inside) && face.object.container?.id !== state.inside;
-          const glassFace = face.object.material === "glass" && !hiddenFace2 && !grayFace && !outsideContext && !face.section;
-          ctx.fillStyle = hiddenFace2 ? shade("#e8932a", Math.max(0.8, face.tone)) : grayFace || outsideContext ? shade("#aeb4ba", face.tone) : shade(face.object.color, face.section ? 0.9 : face.tone);
-          if (glassFace) {
-            ctx.save();
-            ctx.globalAlpha = 0.26;
-            ctx.fill();
-            ctx.restore();
-          } else ctx.fill();
-          if (!state.showHidden && !outsideContext) drawMaterialTexture(face);
-          if (selected || hovered) {
-            ctx.save();
-            ctx.fillStyle = selected ? selectionPattern : hoverPattern;
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-        const hiddenFace = state.showHidden && face.object.hidden;
-        ctx.strokeStyle = hiddenFace ? "#e8932a" : face.section ? "#c87936" : state.showHidden ? "#7f8a94" : selected ? "#c87936" : dark ? "#aeb3b7" : "#4f5150";
-        ctx.lineWidth = hiddenFace ? 1.6 : face.section ? 1.35 : selected ? 1.65 : 0.8;
-        if (!face.smooth && !face.quiet) {
-          ctx.beginPath();
-          const world = face.world;
-          for (let i = 0; i < face.points.length; i++) {
-            if (face.edges && !face.edges[i]) continue;
-            if (face.hiddenEdgeIndices?.has(i)) continue;
-            const next = (i + 1) % face.points.length;
-            if (pocketRim.size && world.length === face.points.length && pocketRim.has(segmentKey(world[i], world[next]))) continue;
-            const a = face.points[i], b = face.points[next];
-            const hides = face.edgeHides?.[i];
-            if (!hides?.length) {
-              ctx.moveTo(...a.slice(0, 2));
-              ctx.lineTo(...b.slice(0, 2));
-              continue;
-            }
-            const at = (t2) => [a[0] + (b[0] - a[0]) * t2, a[1] + (b[1] - a[1]) * t2];
-            let cursor = 0;
-            for (const range of hides) {
-              const start = Math.max(0, Math.min(1, range[0]));
-              const finish = Math.max(0, Math.min(1, range[1]));
-              if (start - cursor > 1e-4) {
-                ctx.moveTo(...at(cursor));
-                ctx.lineTo(...at(start));
-              }
-              cursor = Math.max(cursor, finish);
-            }
-            if (1 - cursor > 1e-4) {
-              ctx.moveTo(...at(cursor));
-              ctx.lineTo(...at(1));
-            }
-          }
-          ctx.stroke();
-        }
-      }
+      renderScene(state.hits, view, {
+        selected: state.selected,
+        hoverKey: state.hoverKey,
+        showHidden: state.showHidden,
+        inside: state.inside,
+        guides: true,
+        grid: true,
+        dark: view.dark
+      });
+    } else {
+      state.hits = [];
+      renderScene(state.hits, view, { guides: false, grid: true, dark: view.dark });
+    }
+    if (state.doc) {
       if (state.tool === "offset" && state.offsetHover?.edge) {
         const [a, b] = state.offsetHover.edge;
         strokeLine(a, b, "#3a444e", 5);
@@ -6845,7 +8252,7 @@
       }
       drawSectionPlanes();
       drawModelGrids();
-    } else state.hits = [];
+    }
     if (state.drag?.tool === "erase" && state.drag.seen?.size) {
       for (const face of state.hits) {
         if (face.object.shape !== "line" || !state.drag.seen.has(face.object.id)) continue;
@@ -7961,11 +9368,11 @@
   }
   function offsetOutline(outline, distance) {
     const count = outline.length;
-    const area = outline.reduce((sum, p, i) => {
+    const area2 = outline.reduce((sum, p, i) => {
       const q = outline[(i + 1) % count];
       return sum + p[0] * q[1] - q[0] * p[1];
     }, 0);
-    const side2 = area >= 0 ? 1 : -1;
+    const side2 = area2 >= 0 ? 1 : -1;
     const edges = outline.map((a, i) => {
       const b = outline[(i + 1) % count], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
       return { direction: [dx, dy], normal: [side2 * dy / length, -side2 * dx / length] };
@@ -8998,6 +10405,16 @@
       return;
     }
     if (dialog || typing) return;
+    if (event.key === "Enter") {
+      const pending = state.drawPending || state.linePending || state.rotatePending || state.offsetPending || state.drag && ["pull", "scale"].includes(state.drag.tool);
+      if (pending) {
+        event.preventDefault();
+        const input = $("#line-length");
+        input.focus({ preventScroll: true });
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        return;
+      }
+    }
     const key = event.key.toUpperCase();
     const buttonFocus = ["BUTTON", "SUMMARY"].includes(target.tagName);
     if (state.movePending && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
@@ -9113,7 +10530,28 @@
     pullChange,
     addArc,
     lineObject,
-    offsetOutline
+    offsetOutline,
+    gridSegments: gridSegments2,
+    // Public renderer contract. 5A.2 registers `webgl2` here; Canvas remains the
+    // default until the WebGL2 pass matches texture, selection, and section.
+    qreaseeRenderer: {
+      contract: RENDERER_CONTRACT_VERSION,
+      modes: RENDERER_MODES,
+      storageKey: RENDERER_STORAGE_KEY,
+      get preference() {
+        return rendererPreference();
+      },
+      setPreference: setRendererPreference,
+      isMode: isRendererMode,
+      available: availableRenderers,
+      active: resolveRenderer,
+      get: getRenderer,
+      register: registerRenderer,
+      renderScene,
+      stats: rendererStats,
+      resetStats: resetRendererStats,
+      probeWebGL2
+    }
   });
   redraw();
 })();
@@ -9986,13 +11424,6 @@
     lastSync = Date.now();
     sync();
   });
-  initI18n();
-  if (roomFromHash()) openRoom();
-  else {
-    renderHomeAccount();
-    if (window.qreaseeAuth) window.qreaseeAuth.ready.then(() => renderProjectHome()).catch(() => renderProjectHome());
-    else renderProjectHome();
-  }
 
   // web/studio/layout-entry.js
   Object.assign(window, {
@@ -10005,4 +11436,11 @@
     drawSheet,
     drawLayoutCursors
   });
+  window.initI18n?.();
+  if (roomFromHash()) openRoom();
+  else {
+    renderHomeAccount();
+    if (window.qreaseeAuth) window.qreaseeAuth.ready.then(() => renderProjectHome()).catch(() => renderProjectHome());
+    else renderProjectHome();
+  }
 })();
