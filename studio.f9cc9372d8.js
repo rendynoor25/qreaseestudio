@@ -29364,6 +29364,7 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
     zoom(Math.exp(-clamp(event.deltaY, -400, 400) * 15e-4), ...pointer(event));
   }, { passive: false });
   canvas.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) canvas.focus({ preventScroll: true });
     if (state.drag || event.button > 2) return;
     const start = pointer(event);
     const tool = event.button === 1 ? event.shiftKey ? "pan" : "orbit" : event.button === 2 ? "pan" : event.altKey ? "orbit" : state.tool;
