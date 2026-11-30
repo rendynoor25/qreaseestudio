@@ -30039,9 +30039,9 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
       return;
     }
     if (drag.tool === "orbit") {
-      const speed = 2 * Math.PI / Math.max(480, canvas.clientHeight);
+      const speed = 2 * Math.PI / Math.max(900, canvas.clientHeight);
       camera.yaw = drag.camera.yaw - dx * speed;
-      camera.pitch = clamp(drag.camera.pitch + dy * speed, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
+      camera.pitch = clamp(drag.camera.pitch + dy * speed, -1.42, 1.42);
       camera.axes = null;
       const axes = cameraAxes();
       camera.center = drag.pivot.map((value, i) => value - drag.coordinates.reduce((sum, coordinate, j) => sum + coordinate * axes[j][i], 0));
