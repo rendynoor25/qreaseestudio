@@ -1372,6 +1372,18 @@ async function sync() {
   }
 }
 
+function ensureObjectVisible(object) {
+  if (!state.doc || !object?.id) return;
+  if (state.doc.objects.some(item => item.id === object.id)) return;
+  // The cloud edit response can occasionally omit a just-added object from the
+  // delta. The server has already saved it; add it locally so the new
+  // rectangle/circle/line paints immediately instead of waiting for a reload.
+  state.doc = { ...state.doc, objects: [...state.doc.objects, object] };
+  state.meshes = [...state.meshes, previewMesh(object)];
+  state.plans = [...state.plans, previewMesh(object)];
+  sceneCache = null;
+}
+
 async function commit(edit, success) {
   if (!state.doc || state.busy) return false;
   const epoch = state.epoch;
@@ -1403,6 +1415,8 @@ async function commit(edit, success) {
     if (state.epoch !== epoch) return false;
     if (result.code !== 200) rollback?.();
     if (result.code === 200) accept(result.data);
+    if (result.code === 200 && edit.type === 'object' && edit.after && !edit.before)
+      ensureObjectVisible(edit.after);
     if (result.code !== 200) {
       if (result.code === 409) refresh(true);
       showStatus(result.data.error || 'Perubahan gagal disimpan.');
