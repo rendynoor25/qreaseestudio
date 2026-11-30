@@ -1415,8 +1415,12 @@ async function commit(edit, success) {
     if (state.epoch !== epoch) return false;
     if (result.code !== 200) rollback?.();
     if (result.code === 200) accept(result.data);
-    if (result.code === 200 && edit.type === 'object' && edit.after && !edit.before)
-      ensureObjectVisible(edit.after);
+    if (result.code === 200) {
+      const added = edit.type === 'object'
+        ? (edit.after && !edit.before ? [edit.after] : [])
+        : edit.type === 'batch' ? (edit.after || []) : [];
+      for (const object of added) ensureObjectVisible(object);
+    }
     if (result.code !== 200) {
       if (result.code === 409) refresh(true);
       showStatus(result.data.error || 'Perubahan gagal disimpan.');

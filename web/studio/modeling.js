@@ -815,17 +815,19 @@ function explodeRectangle(object) {
     if (line) segments.push(line);
   }
   if (!segments.length) return placePlanarFace(object);
-  return batch([], segments, []).then(saved => {
+  const loop = typeof QreaseeLine !== 'undefined' ? QreaseeLine.closedLoop(segments, segments[0]) : null;
+  const geometry = loop && QreaseeLine.polygonFromLoop(loop);
+  const polygon = geometry && {
+    id: identity(), name: 'Bidang dari garis', shape: 'polygon',
+    ...geometry, height: 0, rotation: 0, color: object.color
+  };
+  const after = polygon ? [...segments, polygon] : segments;
+  return batch([], after, []).then(saved => {
     if (saved) {
-      const face = objects()
-        .filter(item => item.shape === 'polygon' && item.name === 'Bidang dari garis')
-        .at(-1);
       // Select the whole just-created rectangle: its four edges and the
       // inferred face. Delete then removes the rectangle in one action, while
       // clicking a single edge still deletes only that edge and the face.
-      const ids = new Set(segments.map(segment => segment.id));
-      if (face && !ids.has(face.id)) ids.add(face.id);
-      state.selected = ids;
+      state.selected = new Set(after.map(item => item.id).filter(Boolean));
       refresh(true);
       canvas.focus({ preventScroll: true });
     }
