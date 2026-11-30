@@ -100,7 +100,7 @@ function assert(condition, message) {
     assert(chrome.renderers.includes('canvas'), 'Canvas renderer must be registered.');
     assert(chrome.renderers.includes('three'), 'Three.js renderer must be registered.');
     const defaultRenderer = await page.evaluate(() => window.qreaseeRenderer.stats().renderer);
-    assert(defaultRenderer === 'three', 'Three.js must be the default renderer, got ' + defaultRenderer);
+    assert(defaultRenderer === 'canvas', 'Canvas must remain the default renderer, got ' + defaultRenderer);
 
     // Draw a rectangle with typed dimensions and Enter.
     const geometry = await page.evaluate(() => {

@@ -115,7 +115,7 @@ export function rendererPreference() {
       requested = localStorage.getItem(RENDERER_STORAGE_KEY);
     } catch { /* Storage can be disabled. */ }
   }
-  cachedPreference = isRendererMode(requested) ? requested : 'three';
+  cachedPreference = isRendererMode(requested) ? requested : 'canvas';
   return cachedPreference;
 }
 
