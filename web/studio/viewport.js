@@ -1965,6 +1965,9 @@ canvas.addEventListener('wheel',event=>{
   zoom(Math.exp(-clamp(event.deltaY,-400,400)*.0015),...pointer(event));
 },{passive:false});
 canvas.addEventListener('pointerdown',event=>{
+  // Keyboard Delete/Esc/tool shortcuts act on the canvas; clicking the canvas
+  // must return focus from the inspector inputs.
+  if (event.button===0) canvas.focus({preventScroll:true});
   if (state.drag || event.button > 2) return;
   const start=pointer(event);
   const tool=event.button === 1 ? (event.shiftKey?'pan':'orbit') : event.button === 2 ? 'pan'
