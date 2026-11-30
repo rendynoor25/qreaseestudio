@@ -2283,7 +2283,30 @@
     }, 220);
     const rollback = previewRemoval(edit2);
     try {
+      const beforeCount = state.doc?.objects.length ?? null;
       const result = await exchange(edit2);
+      const asList = (value) => Array.isArray(value) ? value : value ? [value] : [];
+      window.__lastEditSummary = {
+        type: edit2.type,
+        beforeCount,
+        before: asList(edit2.before).map((object) => object?.id),
+        after: asList(edit2.after).map((object) => object && {
+          id: object.id,
+          name: object.name,
+          shape: object.shape,
+          x: object.x,
+          y: object.y,
+          z: object.z,
+          width: object.width,
+          depth: object.depth,
+          height: object.height
+        }),
+        code: result.code,
+        delta: Boolean(result.data?.changes?.delta),
+        put: result.data?.changes?.objects?.put?.length ?? null,
+        remove: result.data?.changes?.objects?.remove?.length ?? null,
+        revision: result.data?.changes?.revision ?? result.data?.changes?.document?.revision ?? null
+      };
       if (state.epoch !== epoch) return false;
       if (result.code !== 200) rollback?.();
       if (result.code === 200) accept(result.data);
@@ -2300,6 +2323,8 @@
       } finally {
         redraw();
       }
+      if (window.__lastEditSummary)
+        window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
       return true;
     } catch {
       if (state.epoch === epoch) {
