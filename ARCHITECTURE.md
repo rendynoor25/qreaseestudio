@@ -3,7 +3,7 @@
 ## Alur data
 
 1. `src/main.rs` menerima operasi dan mengirim revisi ruang. `src/model.rs` memvalidasi dokumen, memigrasikan format lama, dan membangun mesh. `src/topology.rs` membagi garis yang berpotongan dan membentuk bidang.
-2. `web/studio/bootstrap.js` membuat `editorContext` dengan kontrak TypeScript di `web/studio/editor-context.ts`. Context ini memiliki state dokumen, kamera, dan state interaksi Layout. `comments.js` berisi komentar dan bidang potong, `modeling.js` berisi seleksi serta operasi model, `viewport.js` menangani kamera, gambar kanvas, dan input alat, sedangkan `layout.js` menangani lembar. `i18n.js` dan `comments.js` adalah ES module yang dibundel esbuild melalui `i18n-entry.js` dan `comments-entry.js`; bundle mengekspos API publik ke `window` agar empat berkas legacy lain tetap berjalan. Urutan build saat ini: bundle i18n → bootstrap → bundle comments → modeling → viewport → layout. Jangan menambah global mutable baru di luar context.
+2. `web/studio/bootstrap.js` membuat `editorContext` dengan kontrak TypeScript di `web/studio/editor-context.ts`. Context ini memiliki state dokumen, kamera, dan state interaksi Layout. `comments.js` berisi komentar dan bidang potong, `modeling.js` berisi seleksi serta operasi model, `viewport.js` menangani kamera, gambar kanvas, dan input alat, sedangkan `layout.js` menangani lembar. `units.js`, `i18n.js`, dan `comments.js` adalah ES module yang dibundel esbuild melalui entry masing-masing; bundle mengekspos API publik ke `window` agar berkas legacy lain tetap berjalan. Urutan build saat ini: bundle units → bundle i18n → bootstrap → bundle comments → modeling → viewport → layout. Jangan menambah global mutable baru di luar context.
 3. `web/line-geometry.ts` berisi geometri garis dan bidang di browser. `web/cad-export.ts` dan `web/skp-import.ts` menangani batas format CAD. Ketiganya adalah sumber; berkas `.js` senama adalah hasil build yang disimpan agar server Rust dan demo statis bisa memuatnya langsung.
 4. `web/qreasee-generated.d.ts` adalah hasil generate tipe dokumen dari `src/model.rs`. Jangan menyuntingnya; ubah struct Rust lalu jalankan `npm run build:types`. `web/qreasee-types.d.ts` hanya menyimpan tipe khusus browser.
 5. `demo/cloud.js` dan `demo/auth-entry.js` menghubungkan editor statis ke Supabase. `demo/demo.js` menyediakan mode contoh lokal. `scripts/build-demo.cjs` menyusun berkas distribusi dari sumber web dan demo.
@@ -29,10 +29,10 @@ Server Rust mengirim dua bentuk `changes`:
 
 ## Status modularisasi
 
-- Sudah ES module: `i18n.js` dan `comments.js`, masing-masing dengan entry yang mengekspos API ke `window`.
+- Sudah ES module: `units.js`, `i18n.js`, dan `comments.js`, masing-masing dengan entry yang mengekspos API ke `window`.
 - Masih legacy scope: `bootstrap.js`, `modeling.js`, `viewport.js`, `layout.js`.
 - `scripts/build-studio.cjs` membundel modul lalu menyambung berkas legacy. Modul berikutnya harus memakai pola entry yang sama sampai seluruh editor bisa menjadi graph module tanpa fallback `window`.
-- Kandidat berikutnya: unit/measurement, state/context, lalu modeling dan viewport. Jangan memindahkan `state` sebelum semua pembaca state memiliki jalur eksplisit.
+- Kandidat berikutnya: state/context, lalu modeling dan viewport. Jangan memindahkan `state` sebelum semua pembaca state memiliki jalur eksplisit.
 
 ## Menelusuri bug
 

@@ -31,6 +31,20 @@ declare function showSectionMenu(section: QreaseeSectionPlane, clientX: number, 
 declare function hideObjectMenu(): void;
 declare function drawCommentPins(): void;
 declare function commentPinAt(point: QreaseePoint2): any | null;
+// Public API of the bundled units/measurement module (web/studio/units-entry.js).
+interface QreaseeMeasurement {
+  primary?: number;
+  secondary?: number;
+  invalid?: boolean;
+}
+declare var displayUnit: string;
+declare const unitFactors: Record<string, number>;
+declare const displayLength: (value: number) => number;
+declare const lengthLabel: (value: number) => string;
+declare function measurement(tool?: string): QreaseeMeasurement | null;
+declare function measurementError(): void;
+declare function updateLineLength(): void;
+declare function setDisplayUnit(unit: string): string;
 
 interface QreaseeObjectEdit {
   type: 'object';
