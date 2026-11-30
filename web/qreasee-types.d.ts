@@ -252,6 +252,7 @@ interface Window {
   qreaseeCloudPost?: boolean;
   qreaseeCloudConfig?: QreaseeCloudConfig;
   qreaseeErrors?: string[];
+  __lastEditSummary?: any;
   qreaseeRenderer?: {
     contract: number;
     modes: readonly string[];

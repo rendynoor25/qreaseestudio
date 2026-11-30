@@ -1380,7 +1380,24 @@ async function commit(edit, success) {
   },220);
   const rollback=previewRemoval(edit);
   try {
+    const beforeCount = state.doc?.objects.length ?? null;
     const result = await exchange(edit);
+    const asList = value => Array.isArray(value) ? value : value ? [value] : [];
+    window.__lastEditSummary = {
+      type: edit.type,
+      beforeCount,
+      before: asList(edit.before).map(object => object?.id),
+      after: asList(edit.after).map(object => object && ({
+        id: object.id, name: object.name, shape: object.shape,
+        x: object.x, y: object.y, z: object.z,
+        width: object.width, depth: object.depth, height: object.height
+      })),
+      code: result.code,
+      delta: Boolean(result.data?.changes?.delta),
+      put: result.data?.changes?.objects?.put?.length ?? null,
+      remove: result.data?.changes?.objects?.remove?.length ?? null,
+      revision: result.data?.changes?.revision ?? result.data?.changes?.document?.revision ?? null
+    };
     if (state.epoch !== epoch) return false;
     if (result.code !== 200) rollback?.();
     if (result.code === 200) accept(result.data);
@@ -1393,6 +1410,8 @@ async function commit(edit, success) {
     const newFaces = result.data.topology?.added.filter(object=>object.profile?.inferred).length || 0;
     showStatus(newFaces ? newFaces+' bidang baru terbentuk dari garis.' : 'Perubahan tersimpan.');
     try { refresh(true); } finally { redraw(); }
+    if (window.__lastEditSummary)
+      window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
     return true;
   } catch {
     if (state.epoch === epoch) {
