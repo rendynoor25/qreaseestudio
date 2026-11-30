@@ -1,686 +1,681 @@
-// @ts-check
-'use strict';
-
-const LANGUAGE_KEY='qreasee-lang';
-const I18N_ATTRS=['title','aria-label','placeholder'];
-const I18N_SKIP=[
-  '#project-title','#home-account-name','#home-account-email','#account-name',
-  '#selection-title','#container-title','#share-people .share-person-info strong',
-  '#objects .tree-row','.comment-text','.comment-author','.comment-meta strong',
-  '.comment-target','.home-project-info strong','[data-i18n-ignore]'
-].join(',');
-const I18N_SKIP_ATTR='#home-projects .home-project-card,[data-i18n-ignore]';
-
-/** @type {Record<string,string>} */
-const UI_EN={
-  // Dashboard
-  'Ruang kerja kolaboratif':'Collaborative workspace',
-  'Ganti tema':'Change theme',
-  'Tampilan':'Appearance',
-  'Ganti bahasa':'Change language',
-  'Bahasa':'Language',
-  'Menu akun':'Account menu',
-  'Masuk sebagai':'Signed in as',
-  'Keluar dari akun':'Sign out',
-  'Keluar':'Sign out',
-  'Dashboard admin':'Admin dashboard',
-  'KOLABORASI & KOMENTAR DI DALAM FILE':'COLLABORATION & COMMENTS INSIDE THE FILE',
-  'Rancang bersama.':'Design together.',
-  'Komentari di file.':'Comment inside the file.',
-  'Model 3D, komentar per objek, dan revisi dalam satu ruang kerja — bukan terpisah di chat. Bagikan satu tautan; tim bisa mengedit, berkomentar, atau melihat langsung dari browser.':
-    '3D models, per-object comments, and revisions in one workspace — not scattered across chat. Share one link; your team can edit, comment, or view right in the browser.',
-  'Keunggulan Qreasee':'Why Qreasee',
-  'Komentar per objek':'Per-object comments',
-  'Kolaborasi real-time':'Real-time collaboration',
-  'Akses edit / komentar / lihat':'Edit / comment / view access',
-  'Proyek baru':'New project',
-  'Mulai dari kanvas kosong':'Start from a blank canvas',
-  'Buka contoh':'Open example',
-  'Jelajahi model awal Qreasee':'Explore a starter Qreasee model',
-  'PROYEK ANDA':'YOUR PROJECTS',
-  'Terakhir dibuka':'Recently opened',
-  'Tersimpan di browser ini':'Saved in this browser',
-  'Tersimpan pada akun Google Anda':'Saved to your Google account',
-  'Qreasee · Rancang bersama, komentari di file.':'Qreasee · Design together, comment inside the file.',
-  'Komentar per objek · Kolaborasi real-time':'Per-object comments · Real-time collaboration',
-  'Belum ada proyek terbaru':'No recent projects yet',
-  'Buat proyek baru untuk mulai menggambar bersama.':'Create a new project to start drawing together.',
-  'Proyek tanpa judul':'Untitled project',
-  'Belum dibuka di perangkat ini':'Not opened on this device yet',
-  'Masuk ke Qreasee':'Sign in to Qreasee',
-  'Gunakan akun Google untuk membuka dan mengedit proyek bersama.':'Use your Google account to open and edit shared projects.',
-  'Masuk dengan Google':'Sign in with Google',
-  'Memeriksa sesi…':'Checking session…',
-  'Gunakan akun Google untuk membuka proyek.':'Use a Google account to open the project.',
-
-  // Project header and file menu
-  'Ruang kerja':'Workspace',
-  'Ganti nama proyek':'Rename project',
-  'Menu proyek':'Project menu',
-  'Semua proyek':'All projects',
-  'Proyek kosong':'Blank project',
-  'Buka contoh baru':'Open new example',
-  'Impor SketchUp (.skp)':'Import SketchUp (.skp)',
-  'Unduh model OBJ':'Download OBJ model',
-  'Unduh model DWG':'Download DWG model',
-  'Unduh Layout DWG':'Download Layout DWG',
-  'Unduh data proyek':'Download project data',
-  'Urungkan (Ctrl+Z)':'Undo (Ctrl+Z)',
-  'Urungkan':'Undo',
-  'Ulangi (Ctrl+Shift+Z)':'Redo (Ctrl+Shift+Z)',
-  'Ulangi':'Redo',
-  'Impor SketchUp':'Import SketchUp',
-  'Ekspor file':'Export file',
-  'Model DWG':'DWG model',
-  'Layout DWG':'Layout DWG',
-  'Data proyek (.json)':'Project data (.json)',
-  'Model':'Model',
-  'Layout':'Layout',
-  'Cari objek':'Search objects',
-  'Menghubungkan':'Connecting',
-  'Terputus':'Disconnected',
-  'Lokal':'Local',
-  'Editor aktif':'Active editors',
-  'Tampilkan komentar':'Show comments',
-  'Tampilkan properti':'Show properties',
-  'Bagikan':'Share',
-
-  // Tool rail, stage and tools
-  'Alat model':'Model tools',
-  'Struktur model':'Model structure',
-  'Bidang potong':'Section plane',
-  'Bidang baru':'New section plane',
-  '＋ Bidang baru':'＋ New section plane',
-  'Geometri tersembunyi (Shift+H)':'Hidden geometry (Shift+H)',
-  'Tampilkan geometri tersembunyi':'Show hidden geometry',
-  'Paskan model ke layar (Shift+F)':'Fit model to screen (Shift+F)',
-  'Paskan model':'Fit model',
-  'Cetak / PDF':'Print / PDF',
-  'Ubah lebar bilah alat':'Resize tool rail',
-  'Tarik untuk mengubah lebar bilah alat':'Drag to resize the tool rail',
-  'Ubah lebar properti':'Resize properties panel',
-  'Tarik untuk mengubah lebar properti':'Drag to resize the properties panel',
-  'Tutup struktur model':'Close model structure',
-  'Objek model':'Model objects',
-  'Grid datum':'Datum grids',
-  'Lembar arsitektur':'Architectural sheet',
-  'Tampilan tertaut':'Linked views',
-  'Denah':'Plan',
-  'Tampak depan':'Front elevation',
-  'Tampak kanan':'Right elevation',
-  'Aksonometri':'Axonometric',
-  'Kanvas model':'Model canvas',
-  'Kanvas model 3D':'3D model canvas',
-  'Material':'Material',
-  'Cat dasar':'Base paint',
-  'Skala pola':'Pattern scale',
-  'Tulis komentar':'Write comment',
-  'Tambah komentar':'Add comment',
-  'Tutup komentar':'Close comments',
-  'Tulis komentar… gunakan @ untuk menyebut orang':'Write a comment… use @ to mention someone',
-  'Isi komentar':'Comment text',
-  'Kirim':'Send',
-  'Tampilan kamera':'Camera view',
-  'Perspektif':'Perspective',
-  'Arah sumbu':'Axis orientation',
-  'Membuka proyek…':'Opening project…',
-  'Panjang':'Length',
-  'Ukuran gambar':'Drawing size',
-  'Satuan':'Units',
-  'Satuan panjang':'Length units',
-  'Perkecil':'Zoom out',
-  'Perbesar':'Zoom in',
-  'Perkecil lembar':'Zoom out sheet',
-  'Perbesar lembar':'Zoom in sheet',
-  'Zoom lembar':'Sheet zoom',
-  'Pilih':'Select',
-  'Garis':'Line',
-  'Busur':'Arc',
-  'Offset':'Offset',
-  'Persegi panjang':'Rectangle',
-  'Lingkaran':'Circle',
-  'Push/Pull':'Push/Pull',
-  'Pindah':'Move',
-  'Rotate':'Rotate',
-  'Skala':'Scale',
-  'Penghapus':'Eraser',
-  'Ukur':'Measure',
-  'Orbit':'Orbit',
-  'Geser kamera':'Pan camera',
-  'Pilih objek, klik titik awal, lalu klik titik tujuan; snap 3D dan sumbu Z dengan panah Atas/Bawah':
-    'Select objects, click the start point, then click the destination; snap 3D and the Z axis with the Up/Down arrows',
-  'Tarik kiri ke kanan untuk memuat seluruh objek; kanan ke kiri untuk yang tersentuh. Klik tiga kali untuk objek terhubung':
-    'Drag left to right to select fully covered objects; right to left for touched objects. Triple-click to select connected objects',
-  'Klik awal, ketik panjang, lalu klik arah titik akhir':'Click the start, type a length, then click the end direction',
-  'Klik pusat, ketik radius atau radius, sudut, lalu klik arah; tanpa angka gunakan tiga klik':
-    'Click the center, type a radius or radius and angle, then click a direction; without numbers use three clicks',
-  'Klik perimeter bidang, lalu tentukan jarak; ketik jarak setelah klik pertama':
-    'Click a face perimeter, then set the distance; type a distance after the first click',
-  'Klik awal, ketik X × Y, lalu klik arah pada bidang horizontal atau vertikal':
-    'Click the start, type X × Y, then click a direction on a horizontal or vertical plane',
-  'Klik pusat, ketik radius, lalu klik arah':'Click the center, type a radius, then click a direction',
-  'Klik bidang, ketik jarak, lalu klik arah atas atau bawah':'Click a face, type a distance, then click up or down',
-  'Klik pusat rotasi, lalu tentukan sudut; ketik angka lalu Enter untuk presisi':
-    'Click the rotation center, then set an angle; type a number and press Enter for precision',
-  'Tarik pegangan kotak skala; Ctrl = tentang pusat, Shift = seragam; ketik faktor lalu Enter':
-    'Drag a scale box grip; Ctrl = about center, Shift = uniform; type a factor and press Enter',
-  'Pilih objek atau Group, lalu tarik pegangan skala.':'Select an object or Group, then drag a scale grip.',
-  'Pilih objek atau Group terlebih dahulu.':'Select an object or Group first.',
-  'Untuk Component, gunakan Edit isi sebelum skala.':'For a Component, use Edit contents before scaling.',
-  'Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.':
-    'Drag a scale box grip. Ctrl = about center, Shift = uniform.',
-  'Tarik pegangan kotak skala terlebih dahulu.':'Drag a scale box grip first.',
-  'Skala tidak berubah.':'Scale did not change.',
-  'Tunggu penyimpanan selesai.':'Wait for saving to finish.',
-  'Skala · tentang titik lawan · Ctrl = pusat · Shift = seragam':
-    'Scale · about opposite point · Ctrl = center · Shift = uniform',
-  'Klik objek untuk menghapus; Ctrl+Z untuk mengurungkan':'Click an object to delete it; Ctrl+Z to undo',
-  'Klik titik awal, lalu gerakkan kursor untuk membaca jarak sampai titik akhir':
-    'Click the start point, then move the cursor to read the distance to the end point',
-  'Klik bidang untuk menempatkan potongan; geser sepanjang normal lalu klik lagi':
-    'Click a face to place a section; drag along the normal then click again',
-  'Pilih material pada palet, lalu klik objek atau Group untuk menerapkannya':
-    'Choose a material from the palette, then click an object or Group to apply it',
-  'Tarik untuk memutar kamera':'Drag to orbit the camera',
-  'Tarik untuk menggeser kamera':'Drag to pan the camera',
-
-  // Layout
-  'Editor lembar gambar':'Drawing sheet editor',
-  'Alat Layout':'Layout tools',
-  'Double click view untuk mengedit isinya':'Double-click a view to edit its contents',
-  'Selesai edit view':'Finish editing view',
-  'Lembar arsitektur A3':'A3 architectural sheet',
-  'Lembar dan View Browser':'Sheet and View Browser',
-  'Lembar gambar':'Drawing sheet',
-  'Pratinjau lembar saat ini':'Current sheet preview',
-  'A3 · Gulir untuk menavigasi lembar':'A3 · Scroll to navigate the sheet',
-  'View Browser':'View Browser',
-  'Tarik view ke lembar atau klik untuk menambahkan.':'Drag a view onto the sheet or click to add.',
-  'Alat dalam view':'In-view tools',
-  'Grid: klik kepala, lalu ekor. Dimensi: klik dua batang grid.':'Grid: click the head, then the tail. Dimension: click two grid lines.',
-  'Grid':'Grid',
-  'Teks':'Text',
-  'Item terpilih':'Selected item',
-  'Judul view':'View title',
-  'Skala view':'View scale',
-  'Nama grid':'Grid name',
-  'Sembunyikan grid':'Hide grid',
-  'Tampilkan grid':'Show grid',
-  'Hapus dari lembar':'Remove from sheet',
-  'Title block':'Title block',
-
-  // Inspector
-  'Properti objek':'Object properties',
-  'Tutup properti':'Close properties',
-  'Pilih objek di kanvas atau dari daftar untuk mengedit propertinya.':
-    'Select an object on the canvas or from the list to edit its properties.',
-  'Klik untuk memilih objek. Gunakan Shift + klik untuk menambah pilihan.':
-    'Click to select an object. Use Shift + click to add to the selection.',
-  'Edit teks pada lembar':'Edit text on sheet',
-  'Ada tampilan yang terpotong. Gunakan penyebut skala yang lebih besar.':
-    'A view is clipped. Use a larger scale denominator.',
-  'Untuk menjaga skala, cetak A3 pada ukuran aktual (100%).':
-    'To keep the scale, print A3 at actual size (100%).',
-  'Tamu':'Guest',
-  '(Anda)':'(you)',
-  'DENAH':'PLAN',
-  'AKSONOMETRI':'AXONOMETRIC',
-  'TAMPAK DEPAN':'FRONT ELEVATION',
-  'TAMPAK KANAN':'RIGHT ELEVATION',
-  'Dimensi model dalam meter.':'Model dimensions in metres.',
-  'Elevasi potong denah (':'Plan cut elevation (',
-  'PROYEK':'PROJECT',
-  'FORMAT / SKALA':'FORMAT / SCALE',
-  'NO. GAMBAR':'DRAWING NO.',
-  'DIGAMBAR':'DRAWN',
-  'DIPERIKSA':'CHECKED',
-  'TANPA SKALA':'NO SCALE',
-  'POTONG':'CUT',
-  'BERAGAM':'VARIOUS',
-  'Edit isi':'Edit contents',
-  'Duplikat':'Duplicate',
-  'Urai':'Explode',
-  'Hapus':'Delete',
-  'Keluar dari edit isi':'Exit editing contents',
-  'Nama objek':'Object name',
-  'Dimensi':'Dimensions',
-  'Lebar':'Width',
-  'Tinggi':'Height',
-  'Posisi':'Position',
-  'Rotasi °':'Rotation °',
-  'Terapkan perubahan':'Apply changes',
-  'Judul proyek':'Project title',
-  'Judul ruang':'Room title',
-  'Contoh: Ruang keluarga':'Example: Living room',
-  'Nomor gambar':'Drawing number',
-  'Digambar oleh':'Drawn by',
-  'Diperiksa oleh':'Checked by',
-  'Tanggal gambar':'Drawing date',
-  'Skala awal view':'Initial view scale',
-  'Elevasi potong denah':'Plan cut elevation',
-  'Catatan':'Notes',
-  'Simpan lembar':'Save sheet',
-
-  // Comments and sections
-  'Komentar':'Comments',
-  'Belum ada komentar. Klik kanan objek, Group, atau Component lalu pilih Komentar.':
-    'No comments yet. Right-click an object, Group, or Component and choose Comments.',
-  'Komentar terikat pada objek. Menghapus objek juga menghapus komentarnya.':
-    'Comments are attached to objects. Deleting an object also deletes its comments.',
-  'Balasan':'Reply',
-  'Selesai':'Resolved',
-  'Balas':'Reply',
-  'Selesaikan':'Resolve',
-  'Buka lagi':'Reopen',
-  'Balas komentar':'Reply to comment',
-  'Tulis komentar terlebih dahulu.':'Write a comment first.',
-  'Objek target sudah tidak ada.':'The target object no longer exists.',
-  'Mengirim…':'Sending…',
-  'Komentar gagal dikirim.':'Comment failed to send.',
-  'Komentar ditambahkan.':'Comment added.',
-  'Komentar dihapus.':'Comment deleted.',
-  'Komentar ditandai selesai.':'Comment marked resolved.',
-  'Komentar dibuka lagi.':'Comment reopened.',
-  'Potongan hanya berlaku di viewport Model; view Layout tidak terpotong. Klik tepi bidang untuk menggeser, atau klik kanan untuk menggeser/menghapus.':
-    'Sections only apply to the Model viewport; Layout views are not cut. Drag a plane edge to move it, or right-click to move/delete it.',
-  'Geser bidang':'Move plane',
-  'Balik arah':'Flip direction',
-  'Sembunyikan bidang':'Hide plane',
-  'Tampilkan bidang':'Show plane',
-  'Hapus bidang':'Delete plane',
-  'Sembunyikan objek':'Hide object',
-  'Tampilkan objek':'Show object',
-
-  // Dialogs
-  'Nama proyek':'Project name',
-  'Nama ini tampil pada proyek bersama dan menjadi nama file saat diunduh.':
-    'This name appears on the shared project and becomes the file name when downloaded.',
-  'Batal':'Cancel',
-  'Simpan nama':'Save name',
-  'Bagikan proyek':'Share project',
-  'Tutup':'Close',
-  'Orang dengan akses':'People with access',
-  'Akses tautan':'Link access',
-  'Dapat mengedit':'Can edit',
-  'Dapat berkomentar':'Can comment',
-  'Hanya melihat':'View only',
-  'Nama tampilan':'Display name',
-  'Tautan ruang':'Room link',
-  'Salin tautan':'Copy link',
-  'Nama':'Name',
-  'Buat':'Create',
-  'Pemilik':'Owner',
-  'Akses penuh':'Full access',
-  'Peserta aktif':'Active participant',
-  'Pemilik proyek tetap dapat mengedit. Pilih akses untuk siapa pun yang membuka tautan.':
-    'The project owner can always edit. Choose access for anyone who opens the link.',
-
-  // Dynamic labels and common statuses
-  'Revisi':'Revision',
-  'objek':'objects',
-  'Grup':'Group',
-  'Bidang atas':'Top face',
-  'Bidang bawah':'Bottom face',
-  'Bidang tepi':'Edge face',
-  'Bidang 3D':'3D plane',
-  'Bidang vertikal':'Vertical plane',
-  'Bentuk 3D':'3D shape',
-  'Bidang':'Plane',
-  'Campuran':'Mixed',
-  'Kustom':'Custom',
-  'Tanpa material':'No material',
-  'Material kustom':'Custom material',
-  'Unggah material dari PC':'Upload material from PC',
-  'Unggah material':'Upload material',
-  'Bata merah':'Red brick',
-  'Hebel / AAC':'AAC block',
-  'Kayu':'Timber',
-  'Seng':'Zinc',
-  'Genteng tanah liat':'Clay roof tile',
-  'Genteng beton':'Concrete roof tile',
-  'Kaca':'Glass',
-  'Rumput':'Grass',
-  'Pasir':'Sand',
-  'Aspal':'Asphalt',
-  'Logam':'Metal',
-  'Keramik putih 40x40':'White ceramic 40x40',
-  'Keramik beige 60x60':'Beige ceramic 60x60',
-  'Keramik hitam 60x60':'Black ceramic 60x60',
-  'Akses ini tidak dapat mengubah model.':'This access cannot modify the model.',
-  'Akses ini hanya dapat melihat proyek.':'This access can only view the project.',
-  'Akses ini hanya dapat menambah atau menghapus komentar.':'This access can only add or delete comments.',
-  'Ruang model siap.':'Model space ready.',
-  'Perubahan tersimpan.':'Changes saved.',
-  'Menyimpan perubahan.':'Saving changes.',
-  'Perubahan gagal disimpan.':'Changes failed to save.',
-  'Sinkronisasi gagal.':'Sync failed.',
-  'Server tidak dapat dihubungi. Muat ulang halaman untuk mencoba lagi.':
-    'Cannot reach the server. Reload the page to try again.',
-  'Sambungan terputus saat menyimpan. Revisi akan diperiksa ulang.':
-    'Connection lost while saving. The revision will be checked again.',
-  'Penyimpanan masih berjalan. Coba impor lagi sesaat lagi.':
-    'A save is still running. Try importing again in a moment.',
-  'Klik permukaan objek untuk menerapkan material.':'Click an object face to apply the material.',
-  'Tidak ada permukaan untuk dicat.':'There are no surfaces to paint.',
-  'Material dihapus.':'Material removed.',
-  'Pilih berkas gambar untuk material.':'Choose an image file for the material.',
-  'Ukuran gambar maksimal 8 MB.':'The maximum image size is 8 MB.',
-  'Gambar material gagal dibaca.':'The material image could not be read.',
-  'Maksimal 12 material kustom.':'You can have at most 12 custom materials.',
-  'Bidang potong diperbarui.':'Section plane updated.',
-  'Bidang potong dihapus.':'Section plane deleted.',
-  'Objek dihapus.':'Object deleted.',
-  'Objek ditampilkan kembali.':'Object shown again.',
-  'Objek disembunyikan.':'Object hidden.',
-  'Model DWG berhasil diunduh.':'DWG model downloaded.',
-  'Lembar Layout DWG berhasil diunduh.':'Layout DWG sheet downloaded.',
-  'Bukaan menembus balok dibuat.':'Opening cut through the block.',
-  'Hanya pemilik proyek yang dapat mengganti nama proyek.':'Only the project owner can rename the project.',
-  'Tanggal gunakan format YYYY-MM-DD.':'Use the date format YYYY-MM-DD.',
-  'Nama grid sudah digunakan.':'That grid name is already used.',
-  'Proyek tidak dapat dibuka. Periksa koneksi atau tautannya.':'The project could not be opened. Check the connection or link.',
-  'Proyek tidak dapat dibuka.':'The project could not be opened.',
-  'Gagal keluar.':'Failed to sign out.',
-  'Ruang tidak ditemukan.':'Room not found.',
-  'Perintah tidak valid.':'Invalid command.',
-  'Double click view yang ingin diedit terlebih dahulu.':'Double-click the view you want to edit first.',
-  'Grid tersedia pada denah dan tampak ortografis.':'Grids are available in plan and orthographic elevations.',
-  'Kepala grid ditetapkan. Klik titik ekornya.':'Grid head set. Click its tail point.',
-  'Grid tidak dapat dibuat pada view ini.':'A grid cannot be created in this view.',
-  'Dimensi tersedia pada denah dan tampak ortografis.':'Dimensions are available in plan and orthographic elevations.',
-  'Klik batang grid pertama, lalu batang grid sebelahnya.':'Click the first grid line, then the adjacent one.',
-  'Dimensi antar-grid memerlukan dua garis sejajar.':'Grid dimensions need two parallel lines.',
-  'Dimensi antar-grid dibuat. Pilih pasangan berikutnya.':'Grid dimension created. Choose the next pair.',
-  'Double click view lain untuk beralih.':'Double-click another view to switch.',
-  'Sudut rotasi masih 0°. Gerakkan kursor atau ketik sudut.':'Rotation is still 0°. Move the cursor or type an angle.',
-  'Tentukan pusat rotasi terlebih dahulu.':'Set the rotation center first.',
-  'Tentukan jarak offset ke dalam atau ke luar.':'Set an inward or outward offset distance.',
-  'Klik perimeter bidang terlebih dahulu.':'Click a face perimeter first.',
-  'Sisi balok ini belum dapat ditarik karena memiliki bukaan.':'This block side cannot be pulled because it has an opening.',
-  'Bukaan belum dapat dipotong pada tutup solid ini.':'The opening cannot be cut on this solid cap yet.',
-  'Arah pandang sejajar bidang vertikal. Putar kamera sedikit.':'The view is parallel to a vertical plane. Orbit the camera slightly.',
-  'Titik akhir harus berbeda dari titik awal.':'The end point must differ from the start point.',
-  'Klik arah menjauh dari titik awal.':'Click a direction away from the start point.',
-  'Ketik panjang, lalu klik arah titik akhir.':'Type a length, then click the end direction.',
-  'Masukkan sudut, misalnya 30 atau -45.':'Enter an angle, such as 30 or -45.',
-  'Pilih objek atau Group yang akan disembunyikan.':'Select the object or Group to hide.',
-  'Pilih objek atau Group. Untuk Component, gunakan Edit isi.':
-    'Select an object or Group. For a Component, use Edit contents.',
-  'Gunakan denah atau tampilan 3D untuk menggambar.':'Use plan or a 3D view to draw.',
-  'Gunakan denah atau tampilan 3D untuk mengukur.':'Use plan or a 3D view to measure.',
-  'Gunakan denah atau tampilan 3D untuk Offset.':'Use plan or a 3D view for Offset.',
-  'Gunakan denah atau tampilan 3D untuk memasang busur.':'Use plan or a 3D view to place an arc.',
-  'Gunakan denah atau aksonometri untuk menggambar.':'Use plan or axonometric view to draw.',
-  'Gunakan tampilan 3D dan buka Edit isi untuk mengubah permukaan Group atau Component.':
-    'Use a 3D view and open Edit contents to change a Group or Component surface.',
-  'Pilih bidang yang akan ditarik.':'Choose the face to pull.',
-  'Pilih objek terlebih dahulu, lalu tentukan titik awal.':'Select objects first, then set the start point.',
-  'Pilih objek terlebih dahulu, lalu klik pusat rotasi.':'Select objects first, then click the rotation center.',
-  'Tentukan titik awal pada bidang yang terlihat.':'Set the start point on a visible face.',
-  'Tentukan pusat rotasi pada bidang yang terlihat.':'Set the rotation center on a visible face.',
-  'Titik tujuan masih sama dengan titik awal.':'The destination is still the same as the start point.',
-  'Alt + klik memerlukan bidang horizontal yang terlihat.':'Alt + click needs a visible horizontal face.',
-  'Klik bidang di dalam Group/Component, atau keluar dari Edit isi.':
-    'Click a face inside the Group/Component, or exit Edit contents.',
-  'Arahkan klik tujuan pada bidang yang terlihat.':'Point the destination click at a visible face.',
-  'Sumbu Z tidak terlihat pada arah kamera ini. Putar tampilan atau tekan panah lagi.':
-    'The Z axis is not visible from this camera direction. Orbit the view or press the arrow again.',
-  'Pengukuran dibatalkan. Klik titik awal baru atau Esc untuk keluar.':
-    'Measurement cancelled. Click a new start point or press Esc to exit.',
-  'Bidang potong dibatalkan.':'Section plane cancelled.',
-  'Klik sebuah bidang pada model untuk menempatkan bidang potong.':'Click a model face to place a section plane.',
-  'Klik permukaan bidang untuk menempatkan bidang potong.':'Click a face to place a section plane.',
-  'Bidang potong siap. Geser sepanjang normal, lalu klik kedua.':'Section plane ready. Drag along the normal, then click again.',
-  'Geser sepanjang normal bidang, lalu klik kedua untuk menetapkan.':'Drag along the face normal, then click again to set it.',
-  'Klik untuk menetapkan lengkung busur. Esc untuk membatalkan.':'Click to set the arc curve. Press Esc to cancel.',
-  'Gerakkan kursor menjauh dari garis untuk menentukan lengkung busur.':'Move the cursor away from the line to set the arc curve.',
-  'Arahkan kursor ke bidang untuk melanjutkan garis.':'Point the cursor at a face to continue the line.',
-  'Arahkan kursor pada bidang untuk menentukan sudut.':'Point the cursor at a face to set the angle.',
-  'Gerakkan ke dalam atau ke luar bidang; klik kedua atau ketik jarak lalu Enter.':
-    'Move inward or outward; click again or type a distance and press Enter.',
-  'Klik perimeter bidang datar yang akan di-offset.':'Click the perimeter of the flat face to offset.',
-  'Perimeter bidang tidak valid untuk Offset.':'The face perimeter is not valid for Offset.',
-  'Mulai tarik di luar pusat objek.':'Start the pull outside the object center.',
-  'Klik pada arah tarik yang jelas.':'Click in a clear pull direction.',
-  'Arahkan klik kedua pada bidang gambar.':'Point the second click at the drawing plane.',
-  'Klik ketiga untuk menentukan lengkung busur.':'Click a third time to set the arc curve.',
-  'Klik menjauh dari titik pusat untuk menentukan arah busur.':'Click away from the center to set the arc direction.'
-};
-
-/** @type {Array<[RegExp, (match: RegExpExecArray) => string]>} */
-const UI_PATTERNS=[
-  [/^Komentar \((\d+) belum selesai\)$/,match=>`Comments (${match[1]} open)`],
-  [/^Terakhir dibuka (.+)$/,match=>`Last opened ${match[1]}`],
-  [/^Revisi (\d+)$/,match=>`Revision ${match[1]}`],
-  [/^(\d+) objek$/,match=>`${match[1]} objects`],
-  [/^(\d+) komentar$/,match=>`${match[1]} comments`],
-  [/^(\d+) balasan$/,match=>`${match[1]} replies`],
-  [/^(\d+) objek dipilih \((bersinggungan|di dalam kotak)\)\.$/,match=>
-    `${match[1]} objects selected (${match[2]==='bersinggungan'?'crossing':'inside the box'}).`],
-  [/^(\d+) objek terhubung dipilih\.$/,match=>`${match[1]} connected objects selected.`],
-  [/^(\d+) objek dihapus\.$/,match=>`${match[1]} objects deleted.`],
-  [/^(\d+) garis dihapus\.$/,match=>`${match[1]} lines deleted.`],
-  [/^(\d+) bagian SketchUp berhasil diimpor\.$/,match=>`${match[1]} SketchUp parts imported.`],
-  [/^(\d+) bidang baru terbentuk dari garis\.$/,match=>`${match[1]} new faces formed from lines.`],
-  [/^(\d+) pilihan\. Tekan G untuk Group atau Q untuk Component\.$/,match=>
-    `${match[1]} selected. Press G to Group or Q to Component.`],
-  [/^Pilih (.+)$/,match=>`Select ${match[1]}`],
-  [/^(Objek|Grup|Group|Component) · (.+)$/,match=>
-    `${({Objek:'Object',Grup:'Group',Group:'Group',Component:'Component'})[match[1]]||match[1]} · ${match[2]}`],
-  [/^Bidang potong (.+)$/,match=>`Section plane ${match[1]}`],
-  [/^(DENAH|AKSONOMETRI|TAMPAK DEPAN|TAMPAK KANAN)(\s*\/\s*.+)$/,match=>
-    `${({DENAH:'PLAN',AKSONOMETRI:'AXONOMETRIC','TAMPAK DEPAN':'FRONT ELEVATION','TAMPAK KANAN':'RIGHT ELEVATION'})[match[1]]}${match[2]}`],
-  [/^Mengedit view: (.+)$/,match=>`Editing view: ${match[1]}`],
-  [/^Akses tautan: (.+)\.$/,match=>`Link access: ${match[1]}.`],
-  [/^Skala ([\d.,]+) · tentang titik lawan · seragam$/,match=>`Scale ${match[1]} · about opposite point · uniform`],
-  [/^Skala ([\d.,]+) · tentang pusat · seragam$/,match=>`Scale ${match[1]} · about center · uniform`],
-  [/^Skala ([\d.,]+) · tentang titik lawan$/,match=>`Scale ${match[1]} · about opposite point`],
-  [/^Skala ([\d.,]+) · tentang pusat$/,match=>`Scale ${match[1]} · about center`],
-  [/^Skala ([\d.,]+) diterapkan\.$/,match=>`Scale ${match[1]} applied.`],
-  [/^Skala ([\d.,]+) · tekan Enter untuk menerapkan$/,match=>`Scale ${match[1]} · press Enter to apply`],
-  [/^Skala ((?:X|Y|Z)(?: · (?:X|Y|Z))*)(.*)$/,match=>
-    `Scale ${match[1]}${match[2].replace('Ctrl = tentang pusat','Ctrl = about center').replace('Shift = seragam','Shift = uniform')}`],
-  [/^Akses Anda (.+); alat gambar dinonaktifkan\.$/,match=>`Your access is ${match[1]}; drawing tools are disabled.`],
-  [/^Material "(.+)" diunggah\. Klik objek untuk menerapkannya\.$/,match=>
-    `Material "${match[1]}" uploaded. Click an object to apply it.`],
-  [/^(.+) dipilih\. Klik objek atau Group untuk menerapkannya\.$/,match=>
-    `${match[1]} selected. Click an object or Group to apply it.`],
-  [/^Skala pola (\d+) cm\.$/,match=>`Pattern scale ${match[1]} cm.`],
-  [/^Skala kuas (\d+) cm\.$/,match=>`Brush scale ${match[1]} cm.`],
-  [/^Garis (.+)\. Klik titik berikutnya atau Esc untuk selesai\.$/,match=>
-    `Line ${match[1]}. Click the next point or press Esc to finish.`],
-  [/^Tinggi (.+)$/,match=>`Height ${match[1]}`],
-  [/^Jarak (.+)$/,match=>`Distance ${match[1]}`],
-  [/^Offset (.+)$/,match=>`Offset ${match[1]}`],
-  [/^Rotasi (.+)$/,match=>`Rotation ${match[1]}`],
-  [/^Skala (.+)$/,match=>`Scale ${match[1]}`],
-  [/^Sudut (.+)$/,match=>`Angle ${match[1]}`],
-  [/^(.+) \(Anda\)$/,match=>`${match[1]} (you)`],
-  [/^Hanya pemilik proyek yang dapat mengubah akses\. Anda: (.+)\.$/,match=>
-    `Only the project owner can change access. You: ${match[1]}.`],
-  [/^DIGAMBAR\s+(.+)$/,match=>`DRAWN ${match[1]}`],
-  [/^DIPERIKSA\s+(.+)$/,match=>`CHECKED ${match[1]}`],
-  [/^A3\s+\/\s+(.+)$/,match=>`A3 / ${match[1]==='BERAGAM'?'VARIOUS':match[1]}`],
-  [/^Impor SKP gagal: (.+)$/,match=>`SKP import failed: ${match[1]}`],
-  [/^Ekspor DWG gagal: (.+)$/,match=>`DWG export failed: ${match[1]}`],
-  [/^Ekspor Layout DWG gagal: (.+)$/,match=>`Layout DWG export failed: ${match[1]}`]
-];
-
-let uiLanguage='id';
-try {
-  const saved=localStorage.getItem(LANGUAGE_KEY);
-  if (saved==='id'||saved==='en') uiLanguage=saved;
-} catch { /* Storage may be disabled. */ }
-
-const originalText=new WeakMap();
-const lastText=new WeakMap();
-const originalAttributes=new WeakMap();
-const lastAttributes=new WeakMap();
-let translationScheduled=false;
-let i18nStarted=false;
-
-function uiLocale() {
-  return uiLanguage==='en'?'en-GB':'id-ID';
-}
-/** @param {string} value */
-function translateUiText(value) {
-  if (uiLanguage!=='en'||!value) return value;
-  const source=value.trim();
-  if (!source) return value;
-  const direct=UI_EN[source];
-  if (direct) return value.replace(source,()=>direct);
-  for (const [pattern,replacement] of UI_PATTERNS) {
-    const match=pattern.exec(source);
-    if (match) return value.replace(source,()=>replacement(match));
+(() => {
+  // web/studio/i18n.js
+  var LANGUAGE_KEY = "qreasee-lang";
+  var I18N_ATTRS = ["title", "aria-label", "placeholder"];
+  var I18N_SKIP = [
+    "#project-title",
+    "#home-account-name",
+    "#home-account-email",
+    "#account-name",
+    "#selection-title",
+    "#container-title",
+    "#share-people .share-person-info strong",
+    "#objects .tree-row",
+    ".comment-text",
+    ".comment-author",
+    ".comment-meta strong",
+    ".comment-target",
+    ".home-project-info strong",
+    "[data-i18n-ignore]"
+  ].join(",");
+  var I18N_SKIP_ATTR = "#home-projects .home-project-card,[data-i18n-ignore]";
+  var UI_EN = {
+    // Dashboard
+    "Ruang kerja kolaboratif": "Collaborative workspace",
+    "Ganti tema": "Change theme",
+    "Tampilan": "Appearance",
+    "Ganti bahasa": "Change language",
+    "Bahasa": "Language",
+    "Menu akun": "Account menu",
+    "Masuk sebagai": "Signed in as",
+    "Keluar dari akun": "Sign out",
+    "Keluar": "Sign out",
+    "Dashboard admin": "Admin dashboard",
+    "KOLABORASI & KOMENTAR DI DALAM FILE": "COLLABORATION & COMMENTS INSIDE THE FILE",
+    "Rancang bersama.": "Design together.",
+    "Komentari di file.": "Comment inside the file.",
+    "Model 3D, komentar per objek, dan revisi dalam satu ruang kerja \u2014 bukan terpisah di chat. Bagikan satu tautan; tim bisa mengedit, berkomentar, atau melihat langsung dari browser.": "3D models, per-object comments, and revisions in one workspace \u2014 not scattered across chat. Share one link; your team can edit, comment, or view right in the browser.",
+    "Keunggulan Qreasee": "Why Qreasee",
+    "Komentar per objek": "Per-object comments",
+    "Kolaborasi real-time": "Real-time collaboration",
+    "Akses edit / komentar / lihat": "Edit / comment / view access",
+    "Proyek baru": "New project",
+    "Mulai dari kanvas kosong": "Start from a blank canvas",
+    "Buka contoh": "Open example",
+    "Jelajahi model awal Qreasee": "Explore a starter Qreasee model",
+    "PROYEK ANDA": "YOUR PROJECTS",
+    "Terakhir dibuka": "Recently opened",
+    "Tersimpan di browser ini": "Saved in this browser",
+    "Tersimpan pada akun Google Anda": "Saved to your Google account",
+    "Qreasee \xB7 Rancang bersama, komentari di file.": "Qreasee \xB7 Design together, comment inside the file.",
+    "Komentar per objek \xB7 Kolaborasi real-time": "Per-object comments \xB7 Real-time collaboration",
+    "Belum ada proyek terbaru": "No recent projects yet",
+    "Buat proyek baru untuk mulai menggambar bersama.": "Create a new project to start drawing together.",
+    "Proyek tanpa judul": "Untitled project",
+    "Belum dibuka di perangkat ini": "Not opened on this device yet",
+    "Masuk ke Qreasee": "Sign in to Qreasee",
+    "Gunakan akun Google untuk membuka dan mengedit proyek bersama.": "Use your Google account to open and edit shared projects.",
+    "Masuk dengan Google": "Sign in with Google",
+    "Memeriksa sesi\u2026": "Checking session\u2026",
+    "Gunakan akun Google untuk membuka proyek.": "Use a Google account to open the project.",
+    // Project header and file menu
+    "Ruang kerja": "Workspace",
+    "Ganti nama proyek": "Rename project",
+    "Menu proyek": "Project menu",
+    "Semua proyek": "All projects",
+    "Proyek kosong": "Blank project",
+    "Buka contoh baru": "Open new example",
+    "Impor SketchUp (.skp)": "Import SketchUp (.skp)",
+    "Unduh model OBJ": "Download OBJ model",
+    "Unduh model DWG": "Download DWG model",
+    "Unduh Layout DWG": "Download Layout DWG",
+    "Unduh data proyek": "Download project data",
+    "Urungkan (Ctrl+Z)": "Undo (Ctrl+Z)",
+    "Urungkan": "Undo",
+    "Ulangi (Ctrl+Shift+Z)": "Redo (Ctrl+Shift+Z)",
+    "Ulangi": "Redo",
+    "Impor SketchUp": "Import SketchUp",
+    "Ekspor file": "Export file",
+    "Model DWG": "DWG model",
+    "Layout DWG": "Layout DWG",
+    "Data proyek (.json)": "Project data (.json)",
+    "Model": "Model",
+    "Layout": "Layout",
+    "Cari objek": "Search objects",
+    "Menghubungkan": "Connecting",
+    "Terputus": "Disconnected",
+    "Lokal": "Local",
+    "Editor aktif": "Active editors",
+    "Tampilkan komentar": "Show comments",
+    "Tampilkan properti": "Show properties",
+    "Bagikan": "Share",
+    // Tool rail, stage and tools
+    "Alat model": "Model tools",
+    "Struktur model": "Model structure",
+    "Bidang potong": "Section plane",
+    "Bidang baru": "New section plane",
+    "\uFF0B Bidang baru": "\uFF0B New section plane",
+    "Geometri tersembunyi (Shift+H)": "Hidden geometry (Shift+H)",
+    "Tampilkan geometri tersembunyi": "Show hidden geometry",
+    "Paskan model ke layar (Shift+F)": "Fit model to screen (Shift+F)",
+    "Paskan model": "Fit model",
+    "Cetak / PDF": "Print / PDF",
+    "Ubah lebar bilah alat": "Resize tool rail",
+    "Tarik untuk mengubah lebar bilah alat": "Drag to resize the tool rail",
+    "Ubah lebar properti": "Resize properties panel",
+    "Tarik untuk mengubah lebar properti": "Drag to resize the properties panel",
+    "Tutup struktur model": "Close model structure",
+    "Objek model": "Model objects",
+    "Grid datum": "Datum grids",
+    "Lembar arsitektur": "Architectural sheet",
+    "Tampilan tertaut": "Linked views",
+    "Denah": "Plan",
+    "Tampak depan": "Front elevation",
+    "Tampak kanan": "Right elevation",
+    "Aksonometri": "Axonometric",
+    "Kanvas model": "Model canvas",
+    "Kanvas model 3D": "3D model canvas",
+    "Material": "Material",
+    "Cat dasar": "Base paint",
+    "Skala pola": "Pattern scale",
+    "Tulis komentar": "Write comment",
+    "Tambah komentar": "Add comment",
+    "Tutup komentar": "Close comments",
+    "Tulis komentar\u2026 gunakan @ untuk menyebut orang": "Write a comment\u2026 use @ to mention someone",
+    "Isi komentar": "Comment text",
+    "Kirim": "Send",
+    "Tampilan kamera": "Camera view",
+    "Perspektif": "Perspective",
+    "Arah sumbu": "Axis orientation",
+    "Membuka proyek\u2026": "Opening project\u2026",
+    "Panjang": "Length",
+    "Ukuran gambar": "Drawing size",
+    "Satuan": "Units",
+    "Satuan panjang": "Length units",
+    "Perkecil": "Zoom out",
+    "Perbesar": "Zoom in",
+    "Perkecil lembar": "Zoom out sheet",
+    "Perbesar lembar": "Zoom in sheet",
+    "Zoom lembar": "Sheet zoom",
+    "Pilih": "Select",
+    "Garis": "Line",
+    "Busur": "Arc",
+    "Offset": "Offset",
+    "Persegi panjang": "Rectangle",
+    "Lingkaran": "Circle",
+    "Push/Pull": "Push/Pull",
+    "Pindah": "Move",
+    "Rotate": "Rotate",
+    "Skala": "Scale",
+    "Penghapus": "Eraser",
+    "Ukur": "Measure",
+    "Orbit": "Orbit",
+    "Geser kamera": "Pan camera",
+    "Pilih objek, klik titik awal, lalu klik titik tujuan; snap 3D dan sumbu Z dengan panah Atas/Bawah": "Select objects, click the start point, then click the destination; snap 3D and the Z axis with the Up/Down arrows",
+    "Tarik kiri ke kanan untuk memuat seluruh objek; kanan ke kiri untuk yang tersentuh. Klik tiga kali untuk objek terhubung": "Drag left to right to select fully covered objects; right to left for touched objects. Triple-click to select connected objects",
+    "Klik awal, ketik panjang, lalu klik arah titik akhir": "Click the start, type a length, then click the end direction",
+    "Klik pusat, ketik radius atau radius, sudut, lalu klik arah; tanpa angka gunakan tiga klik": "Click the center, type a radius or radius and angle, then click a direction; without numbers use three clicks",
+    "Klik perimeter bidang, lalu tentukan jarak; ketik jarak setelah klik pertama": "Click a face perimeter, then set the distance; type a distance after the first click",
+    "Klik awal, ketik X \xD7 Y, lalu klik arah pada bidang horizontal atau vertikal": "Click the start, type X \xD7 Y, then click a direction on a horizontal or vertical plane",
+    "Klik pusat, ketik radius, lalu klik arah": "Click the center, type a radius, then click a direction",
+    "Klik bidang, ketik jarak, lalu klik arah atas atau bawah": "Click a face, type a distance, then click up or down",
+    "Klik pusat rotasi, lalu tentukan sudut; ketik angka lalu Enter untuk presisi": "Click the rotation center, then set an angle; type a number and press Enter for precision",
+    "Tarik pegangan kotak skala; Ctrl = tentang pusat, Shift = seragam; ketik faktor lalu Enter": "Drag a scale box grip; Ctrl = about center, Shift = uniform; type a factor and press Enter",
+    "Pilih objek atau Group, lalu tarik pegangan skala.": "Select an object or Group, then drag a scale grip.",
+    "Pilih objek atau Group terlebih dahulu.": "Select an object or Group first.",
+    "Untuk Component, gunakan Edit isi sebelum skala.": "For a Component, use Edit contents before scaling.",
+    "Tarik pegangan kotak skala. Ctrl = tentang pusat, Shift = seragam.": "Drag a scale box grip. Ctrl = about center, Shift = uniform.",
+    "Tarik pegangan kotak skala terlebih dahulu.": "Drag a scale box grip first.",
+    "Skala tidak berubah.": "Scale did not change.",
+    "Tunggu penyimpanan selesai.": "Wait for saving to finish.",
+    "Skala \xB7 tentang titik lawan \xB7 Ctrl = pusat \xB7 Shift = seragam": "Scale \xB7 about opposite point \xB7 Ctrl = center \xB7 Shift = uniform",
+    "Klik objek untuk menghapus; Ctrl+Z untuk mengurungkan": "Click an object to delete it; Ctrl+Z to undo",
+    "Klik titik awal, lalu gerakkan kursor untuk membaca jarak sampai titik akhir": "Click the start point, then move the cursor to read the distance to the end point",
+    "Klik bidang untuk menempatkan potongan; geser sepanjang normal lalu klik lagi": "Click a face to place a section; drag along the normal then click again",
+    "Pilih material pada palet, lalu klik objek atau Group untuk menerapkannya": "Choose a material from the palette, then click an object or Group to apply it",
+    "Tarik untuk memutar kamera": "Drag to orbit the camera",
+    "Tarik untuk menggeser kamera": "Drag to pan the camera",
+    // Layout
+    "Editor lembar gambar": "Drawing sheet editor",
+    "Alat Layout": "Layout tools",
+    "Double click view untuk mengedit isinya": "Double-click a view to edit its contents",
+    "Selesai edit view": "Finish editing view",
+    "Lembar arsitektur A3": "A3 architectural sheet",
+    "Lembar dan View Browser": "Sheet and View Browser",
+    "Lembar gambar": "Drawing sheet",
+    "Pratinjau lembar saat ini": "Current sheet preview",
+    "A3 \xB7 Gulir untuk menavigasi lembar": "A3 \xB7 Scroll to navigate the sheet",
+    "View Browser": "View Browser",
+    "Tarik view ke lembar atau klik untuk menambahkan.": "Drag a view onto the sheet or click to add.",
+    "Alat dalam view": "In-view tools",
+    "Grid: klik kepala, lalu ekor. Dimensi: klik dua batang grid.": "Grid: click the head, then the tail. Dimension: click two grid lines.",
+    "Grid": "Grid",
+    "Teks": "Text",
+    "Item terpilih": "Selected item",
+    "Judul view": "View title",
+    "Skala view": "View scale",
+    "Nama grid": "Grid name",
+    "Sembunyikan grid": "Hide grid",
+    "Tampilkan grid": "Show grid",
+    "Hapus dari lembar": "Remove from sheet",
+    "Title block": "Title block",
+    // Inspector
+    "Properti objek": "Object properties",
+    "Tutup properti": "Close properties",
+    "Pilih objek di kanvas atau dari daftar untuk mengedit propertinya.": "Select an object on the canvas or from the list to edit its properties.",
+    "Klik untuk memilih objek. Gunakan Shift + klik untuk menambah pilihan.": "Click to select an object. Use Shift + click to add to the selection.",
+    "Edit teks pada lembar": "Edit text on sheet",
+    "Ada tampilan yang terpotong. Gunakan penyebut skala yang lebih besar.": "A view is clipped. Use a larger scale denominator.",
+    "Untuk menjaga skala, cetak A3 pada ukuran aktual (100%).": "To keep the scale, print A3 at actual size (100%).",
+    "Tamu": "Guest",
+    "(Anda)": "(you)",
+    "DENAH": "PLAN",
+    "AKSONOMETRI": "AXONOMETRIC",
+    "TAMPAK DEPAN": "FRONT ELEVATION",
+    "TAMPAK KANAN": "RIGHT ELEVATION",
+    "Dimensi model dalam meter.": "Model dimensions in metres.",
+    "Elevasi potong denah (": "Plan cut elevation (",
+    "PROYEK": "PROJECT",
+    "FORMAT / SKALA": "FORMAT / SCALE",
+    "NO. GAMBAR": "DRAWING NO.",
+    "DIGAMBAR": "DRAWN",
+    "DIPERIKSA": "CHECKED",
+    "TANPA SKALA": "NO SCALE",
+    "POTONG": "CUT",
+    "BERAGAM": "VARIOUS",
+    "Edit isi": "Edit contents",
+    "Duplikat": "Duplicate",
+    "Urai": "Explode",
+    "Hapus": "Delete",
+    "Keluar dari edit isi": "Exit editing contents",
+    "Nama objek": "Object name",
+    "Dimensi": "Dimensions",
+    "Lebar": "Width",
+    "Tinggi": "Height",
+    "Posisi": "Position",
+    "Rotasi \xB0": "Rotation \xB0",
+    "Terapkan perubahan": "Apply changes",
+    "Judul proyek": "Project title",
+    "Judul ruang": "Room title",
+    "Contoh: Ruang keluarga": "Example: Living room",
+    "Nomor gambar": "Drawing number",
+    "Digambar oleh": "Drawn by",
+    "Diperiksa oleh": "Checked by",
+    "Tanggal gambar": "Drawing date",
+    "Skala awal view": "Initial view scale",
+    "Elevasi potong denah": "Plan cut elevation",
+    "Catatan": "Notes",
+    "Simpan lembar": "Save sheet",
+    // Comments and sections
+    "Komentar": "Comments",
+    "Belum ada komentar. Klik kanan objek, Group, atau Component lalu pilih Komentar.": "No comments yet. Right-click an object, Group, or Component and choose Comments.",
+    "Komentar terikat pada objek. Menghapus objek juga menghapus komentarnya.": "Comments are attached to objects. Deleting an object also deletes its comments.",
+    "Balasan": "Reply",
+    "Selesai": "Resolved",
+    "Balas": "Reply",
+    "Selesaikan": "Resolve",
+    "Buka lagi": "Reopen",
+    "Balas komentar": "Reply to comment",
+    "Tulis komentar terlebih dahulu.": "Write a comment first.",
+    "Objek target sudah tidak ada.": "The target object no longer exists.",
+    "Mengirim\u2026": "Sending\u2026",
+    "Komentar gagal dikirim.": "Comment failed to send.",
+    "Komentar ditambahkan.": "Comment added.",
+    "Komentar dihapus.": "Comment deleted.",
+    "Komentar ditandai selesai.": "Comment marked resolved.",
+    "Komentar dibuka lagi.": "Comment reopened.",
+    "Potongan hanya berlaku di viewport Model; view Layout tidak terpotong. Klik tepi bidang untuk menggeser, atau klik kanan untuk menggeser/menghapus.": "Sections only apply to the Model viewport; Layout views are not cut. Drag a plane edge to move it, or right-click to move/delete it.",
+    "Geser bidang": "Move plane",
+    "Balik arah": "Flip direction",
+    "Sembunyikan bidang": "Hide plane",
+    "Tampilkan bidang": "Show plane",
+    "Hapus bidang": "Delete plane",
+    "Sembunyikan objek": "Hide object",
+    "Tampilkan objek": "Show object",
+    // Dialogs
+    "Nama proyek": "Project name",
+    "Nama ini tampil pada proyek bersama dan menjadi nama file saat diunduh.": "This name appears on the shared project and becomes the file name when downloaded.",
+    "Batal": "Cancel",
+    "Simpan nama": "Save name",
+    "Bagikan proyek": "Share project",
+    "Tutup": "Close",
+    "Orang dengan akses": "People with access",
+    "Akses tautan": "Link access",
+    "Dapat mengedit": "Can edit",
+    "Dapat berkomentar": "Can comment",
+    "Hanya melihat": "View only",
+    "Nama tampilan": "Display name",
+    "Tautan ruang": "Room link",
+    "Salin tautan": "Copy link",
+    "Nama": "Name",
+    "Buat": "Create",
+    "Pemilik": "Owner",
+    "Akses penuh": "Full access",
+    "Peserta aktif": "Active participant",
+    "Pemilik proyek tetap dapat mengedit. Pilih akses untuk siapa pun yang membuka tautan.": "The project owner can always edit. Choose access for anyone who opens the link.",
+    // Dynamic labels and common statuses
+    "Revisi": "Revision",
+    "objek": "objects",
+    "Grup": "Group",
+    "Bidang atas": "Top face",
+    "Bidang bawah": "Bottom face",
+    "Bidang tepi": "Edge face",
+    "Bidang 3D": "3D plane",
+    "Bidang vertikal": "Vertical plane",
+    "Bentuk 3D": "3D shape",
+    "Bidang": "Plane",
+    "Campuran": "Mixed",
+    "Kustom": "Custom",
+    "Tanpa material": "No material",
+    "Material kustom": "Custom material",
+    "Unggah material dari PC": "Upload material from PC",
+    "Unggah material": "Upload material",
+    "Bata merah": "Red brick",
+    "Hebel / AAC": "AAC block",
+    "Kayu": "Timber",
+    "Seng": "Zinc",
+    "Genteng tanah liat": "Clay roof tile",
+    "Genteng beton": "Concrete roof tile",
+    "Kaca": "Glass",
+    "Rumput": "Grass",
+    "Pasir": "Sand",
+    "Aspal": "Asphalt",
+    "Logam": "Metal",
+    "Keramik putih 40x40": "White ceramic 40x40",
+    "Keramik beige 60x60": "Beige ceramic 60x60",
+    "Keramik hitam 60x60": "Black ceramic 60x60",
+    "Akses ini tidak dapat mengubah model.": "This access cannot modify the model.",
+    "Akses ini hanya dapat melihat proyek.": "This access can only view the project.",
+    "Akses ini hanya dapat menambah atau menghapus komentar.": "This access can only add or delete comments.",
+    "Ruang model siap.": "Model space ready.",
+    "Perubahan tersimpan.": "Changes saved.",
+    "Menyimpan perubahan.": "Saving changes.",
+    "Perubahan gagal disimpan.": "Changes failed to save.",
+    "Sinkronisasi gagal.": "Sync failed.",
+    "Server tidak dapat dihubungi. Muat ulang halaman untuk mencoba lagi.": "Cannot reach the server. Reload the page to try again.",
+    "Sambungan terputus saat menyimpan. Revisi akan diperiksa ulang.": "Connection lost while saving. The revision will be checked again.",
+    "Penyimpanan masih berjalan. Coba impor lagi sesaat lagi.": "A save is still running. Try importing again in a moment.",
+    "Klik permukaan objek untuk menerapkan material.": "Click an object face to apply the material.",
+    "Tidak ada permukaan untuk dicat.": "There are no surfaces to paint.",
+    "Material dihapus.": "Material removed.",
+    "Pilih berkas gambar untuk material.": "Choose an image file for the material.",
+    "Ukuran gambar maksimal 8 MB.": "The maximum image size is 8 MB.",
+    "Gambar material gagal dibaca.": "The material image could not be read.",
+    "Maksimal 12 material kustom.": "You can have at most 12 custom materials.",
+    "Bidang potong diperbarui.": "Section plane updated.",
+    "Bidang potong dihapus.": "Section plane deleted.",
+    "Objek dihapus.": "Object deleted.",
+    "Objek ditampilkan kembali.": "Object shown again.",
+    "Objek disembunyikan.": "Object hidden.",
+    "Model DWG berhasil diunduh.": "DWG model downloaded.",
+    "Lembar Layout DWG berhasil diunduh.": "Layout DWG sheet downloaded.",
+    "Bukaan menembus balok dibuat.": "Opening cut through the block.",
+    "Hanya pemilik proyek yang dapat mengganti nama proyek.": "Only the project owner can rename the project.",
+    "Tanggal gunakan format YYYY-MM-DD.": "Use the date format YYYY-MM-DD.",
+    "Nama grid sudah digunakan.": "That grid name is already used.",
+    "Proyek tidak dapat dibuka. Periksa koneksi atau tautannya.": "The project could not be opened. Check the connection or link.",
+    "Proyek tidak dapat dibuka.": "The project could not be opened.",
+    "Gagal keluar.": "Failed to sign out.",
+    "Ruang tidak ditemukan.": "Room not found.",
+    "Perintah tidak valid.": "Invalid command.",
+    "Double click view yang ingin diedit terlebih dahulu.": "Double-click the view you want to edit first.",
+    "Grid tersedia pada denah dan tampak ortografis.": "Grids are available in plan and orthographic elevations.",
+    "Kepala grid ditetapkan. Klik titik ekornya.": "Grid head set. Click its tail point.",
+    "Grid tidak dapat dibuat pada view ini.": "A grid cannot be created in this view.",
+    "Dimensi tersedia pada denah dan tampak ortografis.": "Dimensions are available in plan and orthographic elevations.",
+    "Klik batang grid pertama, lalu batang grid sebelahnya.": "Click the first grid line, then the adjacent one.",
+    "Dimensi antar-grid memerlukan dua garis sejajar.": "Grid dimensions need two parallel lines.",
+    "Dimensi antar-grid dibuat. Pilih pasangan berikutnya.": "Grid dimension created. Choose the next pair.",
+    "Double click view lain untuk beralih.": "Double-click another view to switch.",
+    "Sudut rotasi masih 0\xB0. Gerakkan kursor atau ketik sudut.": "Rotation is still 0\xB0. Move the cursor or type an angle.",
+    "Tentukan pusat rotasi terlebih dahulu.": "Set the rotation center first.",
+    "Tentukan jarak offset ke dalam atau ke luar.": "Set an inward or outward offset distance.",
+    "Klik perimeter bidang terlebih dahulu.": "Click a face perimeter first.",
+    "Sisi balok ini belum dapat ditarik karena memiliki bukaan.": "This block side cannot be pulled because it has an opening.",
+    "Bukaan belum dapat dipotong pada tutup solid ini.": "The opening cannot be cut on this solid cap yet.",
+    "Arah pandang sejajar bidang vertikal. Putar kamera sedikit.": "The view is parallel to a vertical plane. Orbit the camera slightly.",
+    "Titik akhir harus berbeda dari titik awal.": "The end point must differ from the start point.",
+    "Klik arah menjauh dari titik awal.": "Click a direction away from the start point.",
+    "Ketik panjang, lalu klik arah titik akhir.": "Type a length, then click the end direction.",
+    "Masukkan sudut, misalnya 30 atau -45.": "Enter an angle, such as 30 or -45.",
+    "Pilih objek atau Group yang akan disembunyikan.": "Select the object or Group to hide.",
+    "Pilih objek atau Group. Untuk Component, gunakan Edit isi.": "Select an object or Group. For a Component, use Edit contents.",
+    "Gunakan denah atau tampilan 3D untuk menggambar.": "Use plan or a 3D view to draw.",
+    "Gunakan denah atau tampilan 3D untuk mengukur.": "Use plan or a 3D view to measure.",
+    "Gunakan denah atau tampilan 3D untuk Offset.": "Use plan or a 3D view for Offset.",
+    "Gunakan denah atau tampilan 3D untuk memasang busur.": "Use plan or a 3D view to place an arc.",
+    "Gunakan denah atau aksonometri untuk menggambar.": "Use plan or axonometric view to draw.",
+    "Gunakan tampilan 3D dan buka Edit isi untuk mengubah permukaan Group atau Component.": "Use a 3D view and open Edit contents to change a Group or Component surface.",
+    "Pilih bidang yang akan ditarik.": "Choose the face to pull.",
+    "Pilih objek terlebih dahulu, lalu tentukan titik awal.": "Select objects first, then set the start point.",
+    "Pilih objek terlebih dahulu, lalu klik pusat rotasi.": "Select objects first, then click the rotation center.",
+    "Tentukan titik awal pada bidang yang terlihat.": "Set the start point on a visible face.",
+    "Tentukan pusat rotasi pada bidang yang terlihat.": "Set the rotation center on a visible face.",
+    "Titik tujuan masih sama dengan titik awal.": "The destination is still the same as the start point.",
+    "Alt + klik memerlukan bidang horizontal yang terlihat.": "Alt + click needs a visible horizontal face.",
+    "Klik bidang di dalam Group/Component, atau keluar dari Edit isi.": "Click a face inside the Group/Component, or exit Edit contents.",
+    "Arahkan klik tujuan pada bidang yang terlihat.": "Point the destination click at a visible face.",
+    "Sumbu Z tidak terlihat pada arah kamera ini. Putar tampilan atau tekan panah lagi.": "The Z axis is not visible from this camera direction. Orbit the view or press the arrow again.",
+    "Pengukuran dibatalkan. Klik titik awal baru atau Esc untuk keluar.": "Measurement cancelled. Click a new start point or press Esc to exit.",
+    "Bidang potong dibatalkan.": "Section plane cancelled.",
+    "Klik sebuah bidang pada model untuk menempatkan bidang potong.": "Click a model face to place a section plane.",
+    "Klik permukaan bidang untuk menempatkan bidang potong.": "Click a face to place a section plane.",
+    "Bidang potong siap. Geser sepanjang normal, lalu klik kedua.": "Section plane ready. Drag along the normal, then click again.",
+    "Geser sepanjang normal bidang, lalu klik kedua untuk menetapkan.": "Drag along the face normal, then click again to set it.",
+    "Klik untuk menetapkan lengkung busur. Esc untuk membatalkan.": "Click to set the arc curve. Press Esc to cancel.",
+    "Gerakkan kursor menjauh dari garis untuk menentukan lengkung busur.": "Move the cursor away from the line to set the arc curve.",
+    "Arahkan kursor ke bidang untuk melanjutkan garis.": "Point the cursor at a face to continue the line.",
+    "Arahkan kursor pada bidang untuk menentukan sudut.": "Point the cursor at a face to set the angle.",
+    "Gerakkan ke dalam atau ke luar bidang; klik kedua atau ketik jarak lalu Enter.": "Move inward or outward; click again or type a distance and press Enter.",
+    "Klik perimeter bidang datar yang akan di-offset.": "Click the perimeter of the flat face to offset.",
+    "Perimeter bidang tidak valid untuk Offset.": "The face perimeter is not valid for Offset.",
+    "Mulai tarik di luar pusat objek.": "Start the pull outside the object center.",
+    "Klik pada arah tarik yang jelas.": "Click in a clear pull direction.",
+    "Arahkan klik kedua pada bidang gambar.": "Point the second click at the drawing plane.",
+    "Klik ketiga untuk menentukan lengkung busur.": "Click a third time to set the arc curve.",
+    "Klik menjauh dari titik pusat untuk menentukan arah busur.": "Click away from the center to set the arc direction."
+  };
+  var UI_PATTERNS = [
+    [/^Komentar \((\d+) belum selesai\)$/, (match) => `Comments (${match[1]} open)`],
+    [/^Terakhir dibuka (.+)$/, (match) => `Last opened ${match[1]}`],
+    [/^Revisi (\d+)$/, (match) => `Revision ${match[1]}`],
+    [/^(\d+) objek$/, (match) => `${match[1]} objects`],
+    [/^(\d+) komentar$/, (match) => `${match[1]} comments`],
+    [/^(\d+) balasan$/, (match) => `${match[1]} replies`],
+    [/^(\d+) objek dipilih \((bersinggungan|di dalam kotak)\)\.$/, (match) => `${match[1]} objects selected (${match[2] === "bersinggungan" ? "crossing" : "inside the box"}).`],
+    [/^(\d+) objek terhubung dipilih\.$/, (match) => `${match[1]} connected objects selected.`],
+    [/^(\d+) objek dihapus\.$/, (match) => `${match[1]} objects deleted.`],
+    [/^(\d+) garis dihapus\.$/, (match) => `${match[1]} lines deleted.`],
+    [/^(\d+) bagian SketchUp berhasil diimpor\.$/, (match) => `${match[1]} SketchUp parts imported.`],
+    [/^(\d+) bidang baru terbentuk dari garis\.$/, (match) => `${match[1]} new faces formed from lines.`],
+    [/^(\d+) pilihan\. Tekan G untuk Group atau Q untuk Component\.$/, (match) => `${match[1]} selected. Press G to Group or Q to Component.`],
+    [/^Pilih (.+)$/, (match) => `Select ${match[1]}`],
+    [/^(Objek|Grup|Group|Component) · (.+)$/, (match) => `${{ Objek: "Object", Grup: "Group", Group: "Group", Component: "Component" }[match[1]] || match[1]} \xB7 ${match[2]}`],
+    [/^Bidang potong (.+)$/, (match) => `Section plane ${match[1]}`],
+    [/^(DENAH|AKSONOMETRI|TAMPAK DEPAN|TAMPAK KANAN)(\s*\/\s*.+)$/, (match) => `${{ DENAH: "PLAN", AKSONOMETRI: "AXONOMETRIC", "TAMPAK DEPAN": "FRONT ELEVATION", "TAMPAK KANAN": "RIGHT ELEVATION" }[match[1]]}${match[2]}`],
+    [/^Mengedit view: (.+)$/, (match) => `Editing view: ${match[1]}`],
+    [/^Akses tautan: (.+)\.$/, (match) => `Link access: ${match[1]}.`],
+    [/^Skala ([\d.,]+) · tentang titik lawan · seragam$/, (match) => `Scale ${match[1]} \xB7 about opposite point \xB7 uniform`],
+    [/^Skala ([\d.,]+) · tentang pusat · seragam$/, (match) => `Scale ${match[1]} \xB7 about center \xB7 uniform`],
+    [/^Skala ([\d.,]+) · tentang titik lawan$/, (match) => `Scale ${match[1]} \xB7 about opposite point`],
+    [/^Skala ([\d.,]+) · tentang pusat$/, (match) => `Scale ${match[1]} \xB7 about center`],
+    [/^Skala ([\d.,]+) diterapkan\.$/, (match) => `Scale ${match[1]} applied.`],
+    [/^Skala ([\d.,]+) · tekan Enter untuk menerapkan$/, (match) => `Scale ${match[1]} \xB7 press Enter to apply`],
+    [/^Skala ((?:X|Y|Z)(?: · (?:X|Y|Z))*)(.*)$/, (match) => `Scale ${match[1]}${match[2].replace("Ctrl = tentang pusat", "Ctrl = about center").replace("Shift = seragam", "Shift = uniform")}`],
+    [/^Akses Anda (.+); alat gambar dinonaktifkan\.$/, (match) => `Your access is ${match[1]}; drawing tools are disabled.`],
+    [/^Material "(.+)" diunggah\. Klik objek untuk menerapkannya\.$/, (match) => `Material "${match[1]}" uploaded. Click an object to apply it.`],
+    [/^(.+) dipilih\. Klik objek atau Group untuk menerapkannya\.$/, (match) => `${match[1]} selected. Click an object or Group to apply it.`],
+    [/^Skala pola (\d+) cm\.$/, (match) => `Pattern scale ${match[1]} cm.`],
+    [/^Skala kuas (\d+) cm\.$/, (match) => `Brush scale ${match[1]} cm.`],
+    [/^Garis (.+)\. Klik titik berikutnya atau Esc untuk selesai\.$/, (match) => `Line ${match[1]}. Click the next point or press Esc to finish.`],
+    [/^Tinggi (.+)$/, (match) => `Height ${match[1]}`],
+    [/^Jarak (.+)$/, (match) => `Distance ${match[1]}`],
+    [/^Offset (.+)$/, (match) => `Offset ${match[1]}`],
+    [/^Rotasi (.+)$/, (match) => `Rotation ${match[1]}`],
+    [/^Skala (.+)$/, (match) => `Scale ${match[1]}`],
+    [/^Sudut (.+)$/, (match) => `Angle ${match[1]}`],
+    [/^(.+) \(Anda\)$/, (match) => `${match[1]} (you)`],
+    [/^Hanya pemilik proyek yang dapat mengubah akses\. Anda: (.+)\.$/, (match) => `Only the project owner can change access. You: ${match[1]}.`],
+    [/^DIGAMBAR\s+(.+)$/, (match) => `DRAWN ${match[1]}`],
+    [/^DIPERIKSA\s+(.+)$/, (match) => `CHECKED ${match[1]}`],
+    [/^A3\s+\/\s+(.+)$/, (match) => `A3 / ${match[1] === "BERAGAM" ? "VARIOUS" : match[1]}`],
+    [/^Impor SKP gagal: (.+)$/, (match) => `SKP import failed: ${match[1]}`],
+    [/^Ekspor DWG gagal: (.+)$/, (match) => `DWG export failed: ${match[1]}`],
+    [/^Ekspor Layout DWG gagal: (.+)$/, (match) => `Layout DWG export failed: ${match[1]}`]
+  ];
+  var uiLanguage = "id";
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (saved === "id" || saved === "en") uiLanguage = saved;
+  } catch {
   }
-  const suffix=/^(.*?)( \([^)]*\))$/.exec(source);
-  if (suffix&&UI_EN[suffix[1]]) return value.replace(source,()=>UI_EN[suffix[1]]+suffix[2]);
-  return value;
-}
-/** @param {string} value */
-function t(value) {
-  return translateUiText(value);
-}
-/** @param {Node} node @returns {boolean} */
-function translatableText(node) {
-  const parent=node.parentElement;
-  if (!parent||['SCRIPT','STYLE','TEXTAREA'].includes(parent.tagName)) return false;
-  return !parent.closest(I18N_SKIP);
-}
-function translateDom() {
-  if (!document.body) return;
-  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{
-    acceptNode:node=>node.nodeValue?.trim()&&translatableText(node)?
-      NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT
-  });
-  const nodes=[];
-  while (walker.nextNode()) nodes.push(/** @type {Text} */ (walker.currentNode));
-  for (const node of nodes) {
-    const current=node.nodeValue||'';
-    const previous=lastText.get(node);
-    let source=originalText.get(node);
-    if (source===undefined||current!==previous) source=current;
-    originalText.set(node,source);
-    const output=uiLanguage==='en'?translateUiText(source):source;
-    lastText.set(node,output);
-    if (current!==output) node.nodeValue=output;
+  var originalText = /* @__PURE__ */ new WeakMap();
+  var lastText = /* @__PURE__ */ new WeakMap();
+  var originalAttributes = /* @__PURE__ */ new WeakMap();
+  var lastAttributes = /* @__PURE__ */ new WeakMap();
+  var translationScheduled = false;
+  var i18nStarted = false;
+  function uiLocale() {
+    return uiLanguage === "en" ? "en-GB" : "id-ID";
   }
-  for (const element of document.body.querySelectorAll('[title],[aria-label],[placeholder]')) {
-    if (element.closest(I18N_SKIP_ATTR)) continue;
-    let origins=originalAttributes.get(element);
-    if (!origins) {origins=new Map();originalAttributes.set(element,origins);}
-    let last=lastAttributes.get(element);
-    if (!last) {last=new Map();lastAttributes.set(element,last);}
-    for (const attribute of I18N_ATTRS) {
-      if (!element.hasAttribute(attribute)) continue;
-      const current=element.getAttribute(attribute)||'';
-      const previous=last.get(attribute);
-      let source=origins.get(attribute);
-      if (source===undefined||current!==previous) source=current;
-      origins.set(attribute,source);
-      const output=uiLanguage==='en'?translateUiText(source):source;
-      last.set(attribute,output);
-      if (current!==output) element.setAttribute(attribute,output);
+  function translateUiText(value) {
+    if (uiLanguage !== "en" || !value) return value;
+    const source = value.trim();
+    if (!source) return value;
+    const direct = UI_EN[source];
+    if (direct) return value.replace(source, () => direct);
+    for (const [pattern, replacement] of UI_PATTERNS) {
+      const match = pattern.exec(source);
+      if (match) return value.replace(source, () => replacement(match));
     }
+    const suffix = /^(.*?)( \([^)]*\))$/.exec(source);
+    if (suffix && UI_EN[suffix[1]]) return value.replace(source, () => UI_EN[suffix[1]] + suffix[2]);
+    return value;
   }
-}
-function scheduleTranslation() {
-  if (translationScheduled) return;
-  translationScheduled=true;
-  requestAnimationFrame(()=>{
-    translationScheduled=false;
-    translateDom();
-  });
-}
-function syncLanguageControls() {
-  for (const label of document.querySelectorAll('[data-lang-label]'))
-    label.textContent=uiLanguage.toUpperCase();
-  for (const id of ['home-language','studio-language']) {
-    const button=/** @type {HTMLElement|null} */ (document.getElementById(id));
-    if (!button) continue;
-    const title=uiLanguage==='en'
-      ? 'Language: English — click for Indonesian'
-      : 'Bahasa: Indonesia — klik untuk English';
-    button.title=title;
-    button.setAttribute('aria-label',title);
+  function t(value) {
+    return translateUiText(value);
   }
-}
-function syncToolLanguage() {
-  if (typeof tools==='undefined'||typeof state==='undefined') return;
-  for (const [id,[label,key]] of Object.entries(tools)) {
-    const button=/** @type {HTMLElement|null} */ (
-      document.querySelector('#tool-buttons [data-tool="'+id+'"]'));
-    if (!button) continue;
-    const shortcut=id==='select'?'Space / V':key;
-    const title=t(label)+(shortcut?' ('+shortcut+')':'');
-    button.title=title;
-    button.setAttribute('aria-label',t(label));
+  function translatableText(node) {
+    const parent = node.parentElement;
+    if (!parent || ["SCRIPT", "STYLE", "TEXTAREA"].includes(parent.tagName)) return false;
+    return !parent.closest(I18N_SKIP);
   }
-  const hint=document.getElementById('tool-hint');
-  if (hint&&tools[state.tool]) hint.textContent=t(tools[state.tool][2]);
-}
-function setLanguage(language) {
-  uiLanguage=language==='en'?'en':'id';
-  try { localStorage.setItem(LANGUAGE_KEY,uiLanguage); } catch { /* Storage may be disabled. */ }
-  document.documentElement.lang=uiLanguage;
-  translateDom();
-  syncLanguageControls();
-  syncToolLanguage();
-  if (typeof state!=='undefined'&&state?.room&&state.doc) {
-    if (typeof refresh==='function') refresh(true);
-    const commentsPanel=/** @type {HTMLElement|null} */ (document.querySelector('#comments-panel'));
-    if (typeof renderComments==='function'&&commentsPanel&&!commentsPanel.hidden)
-      renderComments();
-    const sectionsPanel=/** @type {HTMLElement|null} */ (document.querySelector('#sections-panel'));
-    if (typeof renderSections==='function'&&sectionsPanel&&!sectionsPanel.hidden)
-      renderSections();
-    if (typeof renderMaterials==='function') renderMaterials();
-    const shareDialog=/** @type {HTMLDialogElement|null} */ (document.querySelector('#share-dialog'));
-    if (shareDialog?.open&&typeof renderShareDialog==='function') renderShareDialog();
-    if (state.layout&&typeof drawSheet==='function') drawSheet();
-    if (typeof redraw==='function') redraw();
-  } else if (typeof renderProjectHome==='function') {
-    renderProjectHome();
-  }
-  translateDom();
-  syncToolLanguage();
-}
-function initI18n() {
-  if (i18nStarted) return;
-  i18nStarted=true;
-  for (const id of ['home-language','studio-language']) {
-    const button=document.getElementById(id);
-    if (button) button.addEventListener('click',()=>setLanguage(uiLanguage==='en'?'id':'en'));
-  }
-  document.documentElement.lang=uiLanguage;
-  translateDom();
-  syncLanguageControls();
-  syncToolLanguage();
-  new MutationObserver(records=>{
-    for (const record of records) {
-      if (record.type==='characterData') {
-        const node=/** @type {Text} */ (record.target);
-        if (node.nodeValue!==lastText.get(node)) {
-          originalText.delete(node);
-          lastText.delete(node);
-        }
-      } else if (record.type==='attributes') {
-        const element=/** @type {Element} */ (record.target);
-        const attribute=record.attributeName;
-        if (!attribute) continue;
-        if (element.getAttribute(attribute)!==lastAttributes.get(element)?.get(attribute)) {
-          originalAttributes.get(element)?.delete(attribute);
-          lastAttributes.get(element)?.delete(attribute);
-        }
+  function translateDom() {
+    if (!document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => node.nodeValue?.trim() && translatableText(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(
+      /** @type {Text} */
+      walker.currentNode
+    );
+    for (const node of nodes) {
+      const current = node.nodeValue || "";
+      const previous = lastText.get(node);
+      let source = originalText.get(node);
+      if (source === void 0 || current !== previous) source = current;
+      originalText.set(node, source);
+      const output = uiLanguage === "en" ? translateUiText(source) : source;
+      lastText.set(node, output);
+      if (current !== output) node.nodeValue = output;
+    }
+    for (const element of document.body.querySelectorAll("[title],[aria-label],[placeholder]")) {
+      if (element.closest(I18N_SKIP_ATTR)) continue;
+      let origins = originalAttributes.get(element);
+      if (!origins) {
+        origins = /* @__PURE__ */ new Map();
+        originalAttributes.set(element, origins);
+      }
+      let last = lastAttributes.get(element);
+      if (!last) {
+        last = /* @__PURE__ */ new Map();
+        lastAttributes.set(element, last);
+      }
+      for (const attribute of I18N_ATTRS) {
+        if (!element.hasAttribute(attribute)) continue;
+        const current = element.getAttribute(attribute) || "";
+        const previous = last.get(attribute);
+        let source = origins.get(attribute);
+        if (source === void 0 || current !== previous) source = current;
+        origins.set(attribute, source);
+        const output = uiLanguage === "en" ? translateUiText(source) : source;
+        last.set(attribute, output);
+        if (current !== output) element.setAttribute(attribute, output);
       }
     }
-    scheduleTranslation();
-  }).observe(document.body,{
-    subtree:true,childList:true,characterData:true,
-    attributes:true,attributeFilter:I18N_ATTRS
-  });
-}
-(/** @type {any} */ (window)).qreaseeI18n={get language(){return uiLanguage;},setLanguage,t};
+  }
+  function scheduleTranslation() {
+    if (translationScheduled) return;
+    translationScheduled = true;
+    requestAnimationFrame(() => {
+      translationScheduled = false;
+      translateDom();
+    });
+  }
+  function syncLanguageControls() {
+    for (const label of document.querySelectorAll("[data-lang-label]"))
+      label.textContent = uiLanguage.toUpperCase();
+    for (const id of ["home-language", "studio-language"]) {
+      const button = (
+        /** @type {HTMLElement|null} */
+        document.getElementById(id)
+      );
+      if (!button) continue;
+      const title = uiLanguage === "en" ? "Language: English \u2014 click for Indonesian" : "Bahasa: Indonesia \u2014 klik untuk English";
+      button.title = title;
+      button.setAttribute("aria-label", title);
+    }
+  }
+  function syncToolLanguage() {
+    if (typeof tools === "undefined" || typeof state === "undefined") return;
+    for (const [id, [label, key]] of Object.entries(tools)) {
+      const button = (
+        /** @type {HTMLElement|null} */
+        document.querySelector('#tool-buttons [data-tool="' + id + '"]')
+      );
+      if (!button) continue;
+      const shortcut = id === "select" ? "Space / V" : key;
+      const title = t(label) + (shortcut ? " (" + shortcut + ")" : "");
+      button.title = title;
+      button.setAttribute("aria-label", t(label));
+    }
+    const hint = document.getElementById("tool-hint");
+    if (hint && tools[state.tool]) hint.textContent = t(tools[state.tool][2]);
+  }
+  function setLanguage(language) {
+    uiLanguage = language === "en" ? "en" : "id";
+    try {
+      localStorage.setItem(LANGUAGE_KEY, uiLanguage);
+    } catch {
+    }
+    document.documentElement.lang = uiLanguage;
+    translateDom();
+    syncLanguageControls();
+    syncToolLanguage();
+    if (typeof state !== "undefined" && state?.room && state.doc) {
+      if (typeof refresh === "function") refresh(true);
+      const commentsPanel = (
+        /** @type {HTMLElement|null} */
+        document.querySelector("#comments-panel")
+      );
+      if (typeof renderComments === "function" && commentsPanel && !commentsPanel.hidden)
+        renderComments();
+      const sectionsPanel = (
+        /** @type {HTMLElement|null} */
+        document.querySelector("#sections-panel")
+      );
+      if (typeof renderSections === "function" && sectionsPanel && !sectionsPanel.hidden)
+        renderSections();
+      if (typeof renderMaterials === "function") renderMaterials();
+      const shareDialog = (
+        /** @type {HTMLDialogElement|null} */
+        document.querySelector("#share-dialog")
+      );
+      if (shareDialog?.open && typeof renderShareDialog === "function") renderShareDialog();
+      if (state.layout && typeof drawSheet === "function") drawSheet();
+      if (typeof redraw === "function") redraw();
+    } else if (typeof renderProjectHome === "function") {
+      renderProjectHome();
+    }
+    translateDom();
+    syncToolLanguage();
+  }
+  function initI18n() {
+    if (i18nStarted) return;
+    i18nStarted = true;
+    for (const id of ["home-language", "studio-language"]) {
+      const button = document.getElementById(id);
+      if (button) button.addEventListener("click", () => setLanguage(uiLanguage === "en" ? "id" : "en"));
+    }
+    document.documentElement.lang = uiLanguage;
+    translateDom();
+    syncLanguageControls();
+    syncToolLanguage();
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "characterData") {
+          const node = (
+            /** @type {Text} */
+            record.target
+          );
+          if (node.nodeValue !== lastText.get(node)) {
+            originalText.delete(node);
+            lastText.delete(node);
+          }
+        } else if (record.type === "attributes") {
+          const element = (
+            /** @type {Element} */
+            record.target
+          );
+          const attribute = record.attributeName;
+          if (!attribute) continue;
+          if (element.getAttribute(attribute) !== lastAttributes.get(element)?.get(attribute)) {
+            originalAttributes.get(element)?.delete(attribute);
+            lastAttributes.get(element)?.delete(attribute);
+          }
+        }
+      }
+      scheduleTranslation();
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: I18N_ATTRS
+    });
+  }
+  /** @type {any} */
+  window.qreaseeI18n = { get language() {
+    return uiLanguage;
+  }, setLanguage, t };
+
+  // web/studio/i18n-entry.js
+  window.t = t;
+  window.uiLocale = uiLocale;
+  window.initI18n = initI18n;
+  window.setLanguage = setLanguage;
+})();
 // @ts-check
 'use strict';
 
@@ -3147,505 +3142,567 @@ const commentTime = value => new Date(value).toLocaleString(uiLocale(),
   {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 
 /** @param {string} id @returns {QreaseeObject[]} */
-function commentTargetObjects(id) {
-  const group=members(id);
-  return group.length?group:objects().filter(object=>object.id===id);
-}
-/** @param {string} id @returns {string} */
-function commentTargetName(id) {
-  const group=members(id);
-  if (group.length) return group[0].container?.name || 'Grup';
-  return objects().find(object=>object.id===id)?.name || 'Objek';
-}
-/** @param {string} id */
-function commentTargetExists(id) {
-  return commentTargetObjects(id).length>0;
-}
-
-function updateCommentBadge() {
-  const button=$('#comments-toggle');
-  const all=comments();
-  const count=all.filter(comment=>!comment.parent && !comment.resolved).length;
-  button.dataset.count=count?String(count):'';
-  button.title=count?'Komentar ('+count+' belum selesai)':'Komentar';
-}
-
-/** @param {HTMLElement} element @param {QreaseeComment} comment */
-function renderCommentText(element,comment) {
-  element.replaceChildren();
-  const text=comment.text || '';
-  const names=(comment.mentions || []).filter(Boolean).sort((a,b)=>b.length-a.length);
-  let index=0;
-  while (index<text.length) {
-    const at=text.indexOf('@',index);
-    if (at<0) {element.append(document.createTextNode(text.slice(index)));break;}
-    if (at>index) element.append(document.createTextNode(text.slice(index,at)));
-    let name=names.find(candidate=>text.startsWith(candidate,at+1));
-    if (!name) {
-      const token=/^@([^\s@]{1,32})/.exec(text.slice(at));
-      if (!token) {element.append(document.createTextNode('@'));index=at+1;continue;}
-      name=token[1];
-    }
-    const mention=document.createElement('span');
-    mention.className='comment-mention';
-    mention.textContent='@'+name;
-    element.append(mention);
-    index=at+1+name.length;
+(() => {
+  // web/studio/comments.js
+  function commentTargetObjects(id) {
+    const group = members(id);
+    return group.length ? group : objects().filter((object) => object.id === id);
   }
-  if (!text) element.textContent='';
-}
-
-function scrollToCommentTarget(target) {
-  const cards=/** @type {HTMLElement[]} */ ([...document.querySelectorAll('#comment-list .comment-card')]);
-  const card=cards.find(item=>item.dataset.target===target);
-  card?.scrollIntoView({block:'nearest'});
-}
-
-function renderComments() {
-  updateCommentBadge();
-  const list=$('#comment-list');
-  if (!list) return;
-  list.replaceChildren();
-  const all=comments();
-  const items=all.filter(comment=>!comment.parent || !all.some(item=>item.id===comment.parent))
-    .sort((a,b)=>Number(Boolean(a.resolved))-Number(Boolean(b.resolved)) ||
-      b.created_at-a.created_at);
-  if (!items.length) {
-    const empty=document.createElement('div');
-    empty.className='comment-empty';
-    empty.textContent='Belum ada komentar. Klik kanan objek, Group, atau Component lalu pilih Komentar.';
-    list.append(empty);
-    return;
+  function commentTargetName(id) {
+    const group = members(id);
+    if (group.length) return group[0].container?.name || "Grup";
+    return objects().find((object) => object.id === id)?.name || "Objek";
   }
-  const buildCard=(comment,parent)=>{
-    const card=document.createElement('article');
-    card.className='comment-card'+(parent?' comment-reply':'')+
-      (comment.resolved?' resolved':'')+
-      (!parent && activeCommentTarget===comment.target?' active':'');
-    card.dataset.target=comment.target;
-    const head=document.createElement('div');head.className='comment-card-head';
-    const avatar=document.createElement('span');avatar.className='comment-avatar';
-    avatar.textContent=commentInitials(comment.author);
-    const meta=document.createElement('div');meta.className='comment-meta';
-    const author=document.createElement('strong');author.textContent=comment.author;
-    const time=document.createElement('small');time.textContent=commentTime(comment.created_at);
-    meta.append(author,time);
-    head.append(avatar,meta);
-    if (parent) {
-      const tag=document.createElement('span');tag.className='comment-reply-tag';tag.textContent='Balasan';
-      head.append(tag);
-    } else {
-      const target=document.createElement('button');target.type='button';target.className='comment-target';
-      target.textContent=commentTargetName(comment.target);
-      target.title='Pilih '+commentTargetName(comment.target);
-      target.onclick=event=>{event.stopPropagation();focusCommentTarget(comment.target);};
-      head.append(target);
-    }
-    const text=document.createElement('div');text.className='comment-text';
-    renderCommentText(text,comment);
-    card.append(head,text);
-    if (comment.resolved) {
-      const done=document.createElement('span');done.className='comment-resolved-tag';
-      done.textContent='Selesai';
-      card.append(done);
-    }
-    const foot=document.createElement('div');foot.className='comment-card-foot';
-    if (!parent) {
-      const reply=document.createElement('button');reply.type='button';reply.className='comment-action';
-      reply.textContent='Balas';
-      reply.disabled=!canComment();
-      reply.onclick=event=>{event.stopPropagation();
-        openCommentComposer(comment.target,event.clientX,event.clientY,comment);};
-      const resolve=document.createElement('button');resolve.type='button';resolve.className='comment-action';
-      resolve.textContent=comment.resolved?'Buka lagi':'Selesaikan';
-      resolve.disabled=!canComment();
-      resolve.onclick=event=>{event.stopPropagation();toggleCommentResolved(comment);};
-      foot.append(reply,resolve);
-    }
-    const remove=document.createElement('button');remove.type='button';remove.className='comment-delete';
-    remove.textContent='Hapus';
-    remove.disabled=!canComment();
-    remove.onclick=event=>{event.stopPropagation();deleteComment(comment);};
-    foot.append(remove);
-    card.append(foot);
-    card.onclick=()=>focusCommentTarget(comment.target);
-    return card;
-  };
-  for (const comment of items) {
-    const card=buildCard(comment,false);
-    const replies=all.filter(item=>item.parent===comment.id)
-      .sort((a,b)=>a.created_at-b.created_at);
-    if (replies.length) {
-      const thread=document.createElement('div');thread.className='comment-replies';
-      for (const reply of replies) thread.append(buildCard(reply,true));
-      card.append(thread);
-    }
-    list.append(card);
+  function commentTargetExists(id) {
+    return commentTargetObjects(id).length > 0;
   }
-  if (activeCommentTarget) scrollToCommentTarget(activeCommentTarget);
-}
-
-/** @param {string} target */
-function focusCommentTarget(target) {
-  if (!commentTargetExists(target)) return;
-  activeCommentTarget=target;
-  renderComments();
-  select(target);
-  toggleComments(true);
-  scrollToCommentTarget(target);
-}
-
-/** @param {boolean=} force */
-function toggleComments(force) {
-  const panel=$('#comments-panel');
-  const open=force===undefined?panel.hidden:force;
-  panel.hidden=!open;
-  $('#comments-toggle').setAttribute('aria-expanded',String(open));
-  if (open) {
-    $('#sections-panel').hidden=true;
-    $('#sections-toggle').setAttribute('aria-expanded','false');
+  function updateCommentBadge() {
+    const button = $("#comments-toggle");
+    const all = comments();
+    const count = all.filter((comment) => !comment.parent && !comment.resolved).length;
+    button.dataset.count = count ? String(count) : "";
+    button.title = count ? "Komentar (" + count + " belum selesai)" : "Komentar";
+  }
+  function renderCommentText(element, comment) {
+    element.replaceChildren();
+    const text = comment.text || "";
+    const names = (comment.mentions || []).filter(Boolean).sort((a, b) => b.length - a.length);
+    let index = 0;
+    while (index < text.length) {
+      const at = text.indexOf("@", index);
+      if (at < 0) {
+        element.append(document.createTextNode(text.slice(index)));
+        break;
+      }
+      if (at > index) element.append(document.createTextNode(text.slice(index, at)));
+      let name = names.find((candidate) => text.startsWith(candidate, at + 1));
+      if (!name) {
+        const token = /^@([^\s@]{1,32})/.exec(text.slice(at));
+        if (!token) {
+          element.append(document.createTextNode("@"));
+          index = at + 1;
+          continue;
+        }
+        name = token[1];
+      }
+      const mention = document.createElement("span");
+      mention.className = "comment-mention";
+      mention.textContent = "@" + name;
+      element.append(mention);
+      index = at + 1 + name.length;
+    }
+    if (!text) element.textContent = "";
+  }
+  function scrollToCommentTarget(target) {
+    const cards = (
+      /** @type {HTMLElement[]} */
+      [...document.querySelectorAll("#comment-list .comment-card")]
+    );
+    const card = cards.find((item) => item.dataset.target === target);
+    card?.scrollIntoView({ block: "nearest" });
+  }
+  function renderComments() {
+    updateCommentBadge();
+    const list = $("#comment-list");
+    if (!list) return;
+    list.replaceChildren();
+    const all = comments();
+    const items = all.filter((comment) => !comment.parent || !all.some((item) => item.id === comment.parent)).sort((a, b) => Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)) || b.created_at - a.created_at);
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "comment-empty";
+      empty.textContent = "Belum ada komentar. Klik kanan objek, Group, atau Component lalu pilih Komentar.";
+      list.append(empty);
+      return;
+    }
+    const buildCard = (comment, parent) => {
+      const card = document.createElement("article");
+      card.className = "comment-card" + (parent ? " comment-reply" : "") + (comment.resolved ? " resolved" : "") + (!parent && activeCommentTarget === comment.target ? " active" : "");
+      card.dataset.target = comment.target;
+      const head = document.createElement("div");
+      head.className = "comment-card-head";
+      const avatar = document.createElement("span");
+      avatar.className = "comment-avatar";
+      avatar.textContent = commentInitials(comment.author);
+      const meta = document.createElement("div");
+      meta.className = "comment-meta";
+      const author = document.createElement("strong");
+      author.textContent = comment.author;
+      const time = document.createElement("small");
+      time.textContent = commentTime(comment.created_at);
+      meta.append(author, time);
+      head.append(avatar, meta);
+      if (parent) {
+        const tag = document.createElement("span");
+        tag.className = "comment-reply-tag";
+        tag.textContent = "Balasan";
+        head.append(tag);
+      } else {
+        const target = document.createElement("button");
+        target.type = "button";
+        target.className = "comment-target";
+        target.textContent = commentTargetName(comment.target);
+        target.title = "Pilih " + commentTargetName(comment.target);
+        target.onclick = (event) => {
+          event.stopPropagation();
+          focusCommentTarget(comment.target);
+        };
+        head.append(target);
+      }
+      const text = document.createElement("div");
+      text.className = "comment-text";
+      renderCommentText(text, comment);
+      card.append(head, text);
+      if (comment.resolved) {
+        const done = document.createElement("span");
+        done.className = "comment-resolved-tag";
+        done.textContent = "Selesai";
+        card.append(done);
+      }
+      const foot = document.createElement("div");
+      foot.className = "comment-card-foot";
+      if (!parent) {
+        const reply = document.createElement("button");
+        reply.type = "button";
+        reply.className = "comment-action";
+        reply.textContent = "Balas";
+        reply.disabled = !canComment();
+        reply.onclick = (event) => {
+          event.stopPropagation();
+          openCommentComposer(comment.target, event.clientX, event.clientY, comment);
+        };
+        const resolve = document.createElement("button");
+        resolve.type = "button";
+        resolve.className = "comment-action";
+        resolve.textContent = comment.resolved ? "Buka lagi" : "Selesaikan";
+        resolve.disabled = !canComment();
+        resolve.onclick = (event) => {
+          event.stopPropagation();
+          toggleCommentResolved(comment);
+        };
+        foot.append(reply, resolve);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "comment-delete";
+      remove.textContent = "Hapus";
+      remove.disabled = !canComment();
+      remove.onclick = (event) => {
+        event.stopPropagation();
+        deleteComment(comment);
+      };
+      foot.append(remove);
+      card.append(foot);
+      card.onclick = () => focusCommentTarget(comment.target);
+      return card;
+    };
+    for (const comment of items) {
+      const card = buildCard(comment, false);
+      const replies = all.filter((item) => item.parent === comment.id).sort((a, b) => a.created_at - b.created_at);
+      if (replies.length) {
+        const thread = document.createElement("div");
+        thread.className = "comment-replies";
+        for (const reply of replies) thread.append(buildCard(reply, true));
+        card.append(thread);
+      }
+      list.append(card);
+    }
+    if (activeCommentTarget) scrollToCommentTarget(activeCommentTarget);
+  }
+  function focusCommentTarget(target) {
+    if (!commentTargetExists(target)) return;
+    activeCommentTarget = target;
     renderComments();
+    select(target);
+    toggleComments(true);
+    scrollToCommentTarget(target);
   }
-  updateRightDock();
-}
-
-/** @param {number} clientX @param {number} clientY */
-function positionCommentComposer(clientX,clientY) {
-  const stage=$('#model-stage');
-  const composer=$('#comment-composer');
-  const stageBox=stage.getBoundingClientRect();
-  const box=composer.getBoundingClientRect();
-  let left=clientX-stageBox.left-box.width-18;
-  if (left<12 || left+box.width>stageBox.width-12)
-    left=clientX-stageBox.left+18;
-  left=clamp(left,8,Math.max(8,stageBox.width-box.width-8));
-  const top=clamp(clientY-stageBox.top-18,58,Math.max(58,stageBox.height-box.height-12));
-  composer.style.left=left+'px';
-  composer.style.top=top+'px';
-}
-
-/** @param {string} target @param {number=} clientX @param {number=} clientY @param {QreaseeComment=} replyTo */
-function openCommentComposer(target,clientX,clientY,replyTo) {
-  if (!canComment()) {showStatus('Akses ini hanya dapat melihat proyek.');return;}
-  if (!commentTargetExists(target)) {showStatus('Objek target sudah tidak ada.');return;}
-  commentComposerTarget=target;
-  commentComposerReplyTo=replyTo || null;
-  commentComposerPoint={x:clientX??canvas.getBoundingClientRect().left+80,
-    y:clientY??canvas.getBoundingClientRect().top+120};
-  activeCommentTarget=target;
-  commentDraftMentions.clear();
-  $('#comment-text').value='';
-  $('#comment-compose-status').textContent='';
-  $('#comment-composer-title').textContent=commentComposerReplyTo?'Balas komentar':'Tambah komentar';
-  $('#comment-target-name').textContent=commentComposerReplyTo
-    ? 'Untuk '+commentTargetName(target)+' · balasan untuk '+commentComposerReplyTo.author
-    : commentTargetName(target);
-  $('#comment-mentions').hidden=true;
-  $('#comment-mentions').replaceChildren();
-  const composer=$('#comment-composer');
-  composer.hidden=false;
-  positionCommentComposer(commentComposerPoint.x,commentComposerPoint.y);
-  select(target);
-  toggleComments(true);
-  renderComments();
-  $('#comment-text').focus({preventScroll:true});
-}
-
-function closeCommentComposer() {
-  $('#comment-composer').hidden=true;
-  $('#comment-mentions').hidden=true;
-  $('#comment-text').value='';
-  $('#comment-compose-status').textContent='';
-  commentComposerTarget=null;
-  commentComposerReplyTo=null;
-  commentDraftMentions.clear();
-}
-
-/** @returns {{start:number,query:string}|null} */
-function commentMentionMatch() {
-  const input=$('#comment-text');
-  const caret=input.selectionStart??input.value.length;
-  const before=input.value.slice(0,caret);
-  const match=/(?:^|\s)@([^\s@]*)$/.exec(before);
-  if (!match) return null;
-  return {start:caret-match[1].length-1,query:match[1]};
-}
-
-/** @returns {string[]} */
-function commentMentionPeople() {
-  const names=[...state.peers.map(peer=>peer.name),...comments().map(comment=>comment.author),state.name];
-  return [...new Set(names.filter(name=>name && name!==state.name))].slice(0,12);
-}
-
-function renderCommentMentions() {
-  const box=$('#comment-mentions');
-  const match=commentMentionMatch();
-  if (!match) {
-    box.hidden=true;box.replaceChildren();
-    if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x,commentComposerPoint.y);
-    return;
-  }
-  const query=match.query.toLowerCase();
-  const people=commentMentionPeople().filter(name=>name.toLowerCase().includes(query));
-  if (!people.length) {
-    box.hidden=true;box.replaceChildren();
-    if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x,commentComposerPoint.y);
-    return;
-  }
-  box.replaceChildren();
-  box.hidden=false;
-  for (const name of people) {
-    const option=document.createElement('button');
-    option.type='button';
-    option.className='comment-mention-option';
-    const avatar=document.createElement('span');avatar.className='comment-avatar';
-    avatar.textContent=commentInitials(name);
-    const label=document.createElement('span');label.textContent=name;
-    option.append(avatar,label);
-    option.onmousedown=event=>event.preventDefault();
-    option.onclick=()=>insertCommentMention(name);
-    box.append(option);
-  }
-  if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x,commentComposerPoint.y);
-}
-
-/** @param {string} name */
-function insertCommentMention(name) {
-  const input=$('#comment-text');
-  const caret=input.selectionStart??input.value.length;
-  const before=input.value.slice(0,caret);
-  const at=before.lastIndexOf('@');
-  if (at<0) return;
-  const after=input.value.slice(caret);
-  input.value=before.slice(0,at)+'@'+name+' '+after;
-  const position=at+name.length+2;
-  input.setSelectionRange(position,position);
-  commentDraftMentions.add(name);
-  renderCommentMentions();
-  input.focus({preventScroll:true});
-}
-
-async function submitComment() {
-  if (!canComment()) {showStatus('Akses ini hanya dapat melihat proyek.');return;}
-  const input=$('#comment-text');
-  const text=input.value.trim();
-  if (!text) {$('#comment-compose-status').textContent='Tulis komentar terlebih dahulu.';return;}
-  if (!commentComposerTarget || !commentTargetExists(commentComposerTarget)) {
-    $('#comment-compose-status').textContent='Objek target sudah tidak ada.';
-    return;
-  }
-  const known=commentMentionPeople();
-  const mentions=[...new Set([...commentDraftMentions,...known])]
-    .filter(name=>text.includes('@'+name));
-  const button=$('#comment-send');
-  button.disabled=true;
-  $('#comment-compose-status').textContent='Mengirim…';
-  const saved=await commit({
-    type:'comment',before:null,
-    after:{id:identity(),target:commentComposerTarget,author:state.name,text:text.slice(0,1000),
-      created_at:Date.now(),mentions,
-      ...(commentComposerReplyTo?{parent:commentComposerReplyTo.id}:{})}
-  });
-  button.disabled=false;
-  if (saved) {
-    closeCommentComposer();
-    showStatus('Komentar ditambahkan.');
-  } else $('#comment-compose-status').textContent='Komentar gagal dikirim.';
-}
-
-/** @param {QreaseeComment} comment */
-async function deleteComment(comment) {
-  if (!canComment()) {showStatus('Akses ini hanya dapat melihat proyek.');return;}
-  if (!window.confirm('Hapus komentar dari '+comment.author+'?')) return;
-  const saved=await commit({type:'comment',before:comment,after:null});
-  if (saved) showStatus('Komentar dihapus.');
-}
-
-/** @param {QreaseeComment} comment */
-async function toggleCommentResolved(comment) {
-  if (!canComment()) {showStatus('Akses ini hanya dapat melihat proyek.');return;}
-  const resolved=!comment.resolved;
-  const saved=await commit({type:'comment',before:comment,
-    after:{...comment,resolved}});
-  if (saved) showStatus(resolved?'Komentar ditandai selesai.':'Komentar dibuka lagi.');
-}
-
-/** @param {number} clientX @param {number} clientY */
-function placeObjectMenu(clientX,clientY) {
-  const menu=$('#object-menu');
-  menu.hidden=false;
-  const box=menu.getBoundingClientRect();
-  menu.style.left=clamp(clientX,8,window.innerWidth-box.width-8)+'px';
-  menu.style.top=clamp(clientY,8,window.innerHeight-box.height-8)+'px';
-}
-
-function showObjectMenu(target,clientX,clientY) {
-  objectMenuTarget=target;
-  objectMenuPoint={x:clientX,y:clientY};
-  objectMenuSection=null;
-  const group=members(target);
-  const kind=group.length?(group[0].container?.definition?'Component':'Group'):'Objek';
-  $('#object-menu-title').textContent=kind+' · '+commentTargetName(target);
-  const commentButton=$('#object-menu-comment');
-  commentButton.hidden=false;
-  commentButton.disabled=!canComment();
-  commentButton.title=canComment()?'Tambah komentar':'Akses ini hanya dapat melihat proyek.';
-  for (const id of SECTION_MENU_IDS) $('#'+id).hidden=true;
-  const hideButton=$('#object-menu-hide');
-  const allHidden=commentTargetObjects(target).filter(object=>object.shape!=='line')
-    .every(object=>object.hidden);
-  hideButton.hidden=false;
-  hideButton.textContent=allHidden?'Tampilkan objek':'Sembunyikan objek';
-  hideButton.disabled=!canEditModel();
-  placeObjectMenu(clientX,clientY);
-}
-
-function showSectionMenu(section,clientX,clientY) {
-  objectMenuTarget=null;
-  objectMenuPoint=null;
-  objectMenuSection=section;
-  activeSectionId=section.id;
-  $('#object-menu-title').textContent='Bidang potong '+(section.symbol||'');
-  $('#object-menu-comment').hidden=true;
-  $('#object-menu-hide').hidden=true;
-  for (const id of SECTION_MENU_IDS) {
-    const button=$('#'+id);
-    button.hidden=false;
-    button.disabled=!canEditModel();
-  }
-  $('#object-menu-section-hide').textContent=section.hidden?'Tampilkan bidang':'Sembunyikan bidang';
-  renderSections();
-  placeObjectMenu(clientX,clientY);
-  redraw();
-}
-
-function hideObjectMenu() {
-  $('#object-menu').hidden=true;
-  $('#object-menu-comment').hidden=false;
-  for (const id of SECTION_MENU_IDS) $('#'+id).hidden=true;
-  $('#object-menu-hide').hidden=true;
-  objectMenuTarget=null;
-  objectMenuPoint=null;
-  objectMenuSection=null;
-}
-
-/** @param {string} target */
-function commentTargetBox(target) {
-  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-  for (const face of state.hits) {
-    if (targetId(face.object)!==target) continue;
-    for (const [x,y] of face.points) {
-      if (!Number.isFinite(x)||!Number.isFinite(y)) continue;
-      left=Math.min(left,x);right=Math.max(right,x);
-      top=Math.min(top,y);bottom=Math.max(bottom,y);
+  function toggleComments(force) {
+    const panel = $("#comments-panel");
+    const open = force === void 0 ? panel.hidden : force;
+    panel.hidden = !open;
+    $("#comments-toggle").setAttribute("aria-expanded", String(open));
+    if (open) {
+      $("#sections-panel").hidden = true;
+      $("#sections-toggle").setAttribute("aria-expanded", "false");
+      renderComments();
     }
+    updateRightDock();
   }
-  return Number.isFinite(left)?{left,top,right,bottom}:null;
-}
-
-function drawCommentPins() {
-  commentPins=[];
-  const counts=new Map();
-  for (const comment of comments()) {
-    if (comment.parent || comment.resolved) continue;
-    counts.set(comment.target,(counts.get(comment.target)||0)+1);
+  function positionCommentComposer(clientX, clientY) {
+    const stage = $("#model-stage");
+    const composer = $("#comment-composer");
+    const stageBox = stage.getBoundingClientRect();
+    const box = composer.getBoundingClientRect();
+    let left = clientX - stageBox.left - box.width - 18;
+    if (left < 12 || left + box.width > stageBox.width - 12)
+      left = clientX - stageBox.left + 18;
+    left = clamp(left, 8, Math.max(8, stageBox.width - box.width - 8));
+    const top = clamp(clientY - stageBox.top - 18, 58, Math.max(58, stageBox.height - box.height - 12));
+    composer.style.left = left + "px";
+    composer.style.top = top + "px";
   }
-  if (!counts.size) return;
-  ctx.save();
-  ctx.font='bold 10px Segoe UI, sans-serif';
-  for (const [target,count] of counts) {
-    const box=commentTargetBox(target);
-    if (!box) continue;
-    const label=String(count);
-    const width=30+Math.max(0,label.length-1)*6,height=21;
-    const x=clamp(box.left-width-8,4,canvas.clientWidth-width-4);
-    const y=clamp((box.top+box.bottom)/2-height/2,4,canvas.clientHeight-height-4);
-    ctx.shadowColor='#1b2b3a45';
-    ctx.shadowBlur=10;
-    ctx.shadowOffsetY=3;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x,y,width,height,10);
-    else ctx.rect(x,y,width,height);
-    ctx.fillStyle='#fffdf8';ctx.fill();
-    ctx.shadowColor='transparent';
-    ctx.strokeStyle=activeCommentTarget===target?'#d27a2b':'#d9c7b1';
-    ctx.lineWidth=activeCommentTarget===target?1.7:1;
-    ctx.stroke();
-    ctx.strokeStyle='#b46a2b';ctx.lineWidth=1.2;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x+6,y+6,10,8,2);
-    else ctx.rect(x+6,y+6,10,8);
-    ctx.stroke();
-    ctx.beginPath();ctx.moveTo(x+9,y+14);ctx.lineTo(x+8,y+17);ctx.lineTo(x+12,y+14);
-    ctx.stroke();
-    ctx.fillStyle='#7c4a1c';
-    ctx.fillText(label,x+20,y+15);
-    commentPins.push({target,x,y,width,height,count});
+  function openCommentComposer(target, clientX, clientY, replyTo) {
+    if (!canComment()) {
+      showStatus("Akses ini hanya dapat melihat proyek.");
+      return;
+    }
+    if (!commentTargetExists(target)) {
+      showStatus("Objek target sudah tidak ada.");
+      return;
+    }
+    commentComposerTarget = target;
+    commentComposerReplyTo = replyTo || null;
+    commentComposerPoint = {
+      x: clientX ?? canvas.getBoundingClientRect().left + 80,
+      y: clientY ?? canvas.getBoundingClientRect().top + 120
+    };
+    activeCommentTarget = target;
+    commentDraftMentions.clear();
+    $("#comment-text").value = "";
+    $("#comment-compose-status").textContent = "";
+    $("#comment-composer-title").textContent = commentComposerReplyTo ? "Balas komentar" : "Tambah komentar";
+    $("#comment-target-name").textContent = commentComposerReplyTo ? "Untuk " + commentTargetName(target) + " \xB7 balasan untuk " + commentComposerReplyTo.author : commentTargetName(target);
+    $("#comment-mentions").hidden = true;
+    $("#comment-mentions").replaceChildren();
+    const composer = $("#comment-composer");
+    composer.hidden = false;
+    positionCommentComposer(commentComposerPoint.x, commentComposerPoint.y);
+    select(target);
+    toggleComments(true);
+    renderComments();
+    $("#comment-text").focus({ preventScroll: true });
   }
-  ctx.restore();
-}
-
-/** @param {QreaseePoint2} point */
-function commentPinAt(point) {
-  return commentPins.find(pin=>point[0]>=pin.x-2&&point[0]<=pin.x+pin.width+2&&
-    point[1]>=pin.y-2&&point[1]<=pin.y+pin.height+2) || null;
-}
-
-$('#comments-toggle').onclick=()=>toggleComments($('#comments-panel').hidden);
-$('#comments-close').onclick=()=>toggleComments(false);
-$('#sections-toggle').onclick=()=>toggleSections($('#sections-panel').hidden);
-$('#sections-close').onclick=()=>toggleSections(false);
-$('#hidden-toggle').onclick=()=>setHiddenMode(!state.showHidden);
-$('#section-add').onclick=()=>{
-  setTool('section');
-  toggleSections(false);
-  showStatus('Klik sebuah bidang pada model untuk menempatkan bidang potong.');
-};
-$('#comment-cancel').onclick=closeCommentComposer;
-$('#comment-send').onclick=submitComment;
-$('#comment-text').addEventListener('input',renderCommentMentions);
-$('#comment-text').addEventListener('keydown',event=>{
-  if (event.key==='Enter' && (event.ctrlKey||event.metaKey)) {
-    event.preventDefault();event.stopPropagation();submitComment();return;
+  function closeCommentComposer() {
+    $("#comment-composer").hidden = true;
+    $("#comment-mentions").hidden = true;
+    $("#comment-text").value = "";
+    $("#comment-compose-status").textContent = "";
+    commentComposerTarget = null;
+    commentComposerReplyTo = null;
+    commentDraftMentions.clear();
   }
-  if (event.key==='Escape') {event.preventDefault();event.stopPropagation();closeCommentComposer();}
-});
-$('#object-menu-comment').onclick=()=>{
-  const target=objectMenuTarget;
-  const point=objectMenuPoint;
-  hideObjectMenu();
-  if (target) openCommentComposer(target,point?.x,point?.y);
-};
-$('#object-menu-section-move').onclick=()=>{
-  const section=objectMenuSection;
-  hideObjectMenu();
-  if (section) beginSectionMove(section);
-};
-$('#object-menu-section-flip').onclick=()=>{
-  const section=objectMenuSection;
-  hideObjectMenu();
-  if (section) updateSection(section,
-    {normal:[-section.normal[0],-section.normal[1],-section.normal[2]]});
-};
-$('#object-menu-section-hide').onclick=()=>{
-  const section=objectMenuSection;
-  hideObjectMenu();
-  if (section) updateSection(section,{hidden:!section.hidden});
-};
-$('#object-menu-hide').onclick=()=>{
-  const target=objectMenuTarget;
-  hideObjectMenu();
-  if (target) toggleHideTarget(target);
-};
-$('#object-menu-section-delete').onclick=()=>{
-  const section=objectMenuSection;
-  hideObjectMenu();
-  if (section) removeSection(section);
-};
-window.addEventListener('pointerdown',event=>{
-  if (!$('#object-menu').hidden && !$('#object-menu').contains(/** @type {Node} */ (event.target)))
+  function commentMentionMatch() {
+    const input = $("#comment-text");
+    const caret = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, caret);
+    const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    if (!match) return null;
+    return { start: caret - match[1].length - 1, query: match[1] };
+  }
+  function commentMentionPeople() {
+    const names = [...state.peers.map((peer) => peer.name), ...comments().map((comment) => comment.author), state.name];
+    return [...new Set(names.filter((name) => name && name !== state.name))].slice(0, 12);
+  }
+  function renderCommentMentions() {
+    const box = $("#comment-mentions");
+    const match = commentMentionMatch();
+    if (!match) {
+      box.hidden = true;
+      box.replaceChildren();
+      if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x, commentComposerPoint.y);
+      return;
+    }
+    const query = match.query.toLowerCase();
+    const people = commentMentionPeople().filter((name) => name.toLowerCase().includes(query));
+    if (!people.length) {
+      box.hidden = true;
+      box.replaceChildren();
+      if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x, commentComposerPoint.y);
+      return;
+    }
+    box.replaceChildren();
+    box.hidden = false;
+    for (const name of people) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "comment-mention-option";
+      const avatar = document.createElement("span");
+      avatar.className = "comment-avatar";
+      avatar.textContent = commentInitials(name);
+      const label = document.createElement("span");
+      label.textContent = name;
+      option.append(avatar, label);
+      option.onmousedown = (event) => event.preventDefault();
+      option.onclick = () => insertCommentMention(name);
+      box.append(option);
+    }
+    if (commentComposerPoint) positionCommentComposer(commentComposerPoint.x, commentComposerPoint.y);
+  }
+  function insertCommentMention(name) {
+    const input = $("#comment-text");
+    const caret = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, caret);
+    const at = before.lastIndexOf("@");
+    if (at < 0) return;
+    const after = input.value.slice(caret);
+    input.value = before.slice(0, at) + "@" + name + " " + after;
+    const position = at + name.length + 2;
+    input.setSelectionRange(position, position);
+    commentDraftMentions.add(name);
+    renderCommentMentions();
+    input.focus({ preventScroll: true });
+  }
+  async function submitComment() {
+    if (!canComment()) {
+      showStatus("Akses ini hanya dapat melihat proyek.");
+      return;
+    }
+    const input = $("#comment-text");
+    const text = input.value.trim();
+    if (!text) {
+      $("#comment-compose-status").textContent = "Tulis komentar terlebih dahulu.";
+      return;
+    }
+    if (!commentComposerTarget || !commentTargetExists(commentComposerTarget)) {
+      $("#comment-compose-status").textContent = "Objek target sudah tidak ada.";
+      return;
+    }
+    const known = commentMentionPeople();
+    const mentions = [.../* @__PURE__ */ new Set([...commentDraftMentions, ...known])].filter((name) => text.includes("@" + name));
+    const button = $("#comment-send");
+    button.disabled = true;
+    $("#comment-compose-status").textContent = "Mengirim\u2026";
+    const saved = await commit({
+      type: "comment",
+      before: null,
+      after: {
+        id: identity(),
+        target: commentComposerTarget,
+        author: state.name,
+        text: text.slice(0, 1e3),
+        created_at: Date.now(),
+        mentions,
+        ...commentComposerReplyTo ? { parent: commentComposerReplyTo.id } : {}
+      }
+    });
+    button.disabled = false;
+    if (saved) {
+      closeCommentComposer();
+      showStatus("Komentar ditambahkan.");
+    } else $("#comment-compose-status").textContent = "Komentar gagal dikirim.";
+  }
+  async function deleteComment(comment) {
+    if (!canComment()) {
+      showStatus("Akses ini hanya dapat melihat proyek.");
+      return;
+    }
+    if (!window.confirm("Hapus komentar dari " + comment.author + "?")) return;
+    const saved = await commit({ type: "comment", before: comment, after: null });
+    if (saved) showStatus("Komentar dihapus.");
+  }
+  async function toggleCommentResolved(comment) {
+    if (!canComment()) {
+      showStatus("Akses ini hanya dapat melihat proyek.");
+      return;
+    }
+    const resolved = !comment.resolved;
+    const saved = await commit({
+      type: "comment",
+      before: comment,
+      after: { ...comment, resolved }
+    });
+    if (saved) showStatus(resolved ? "Komentar ditandai selesai." : "Komentar dibuka lagi.");
+  }
+  function placeObjectMenu(clientX, clientY) {
+    const menu = $("#object-menu");
+    menu.hidden = false;
+    const box = menu.getBoundingClientRect();
+    menu.style.left = clamp(clientX, 8, window.innerWidth - box.width - 8) + "px";
+    menu.style.top = clamp(clientY, 8, window.innerHeight - box.height - 8) + "px";
+  }
+  function showObjectMenu(target, clientX, clientY) {
+    objectMenuTarget = target;
+    objectMenuPoint = { x: clientX, y: clientY };
+    objectMenuSection = null;
+    const group = members(target);
+    const kind = group.length ? group[0].container?.definition ? "Component" : "Group" : "Objek";
+    $("#object-menu-title").textContent = kind + " \xB7 " + commentTargetName(target);
+    const commentButton = $("#object-menu-comment");
+    commentButton.hidden = false;
+    commentButton.disabled = !canComment();
+    commentButton.title = canComment() ? "Tambah komentar" : "Akses ini hanya dapat melihat proyek.";
+    for (const id of SECTION_MENU_IDS) $("#" + id).hidden = true;
+    const hideButton = $("#object-menu-hide");
+    const allHidden = commentTargetObjects(target).filter((object) => object.shape !== "line").every((object) => object.hidden);
+    hideButton.hidden = false;
+    hideButton.textContent = allHidden ? "Tampilkan objek" : "Sembunyikan objek";
+    hideButton.disabled = !canEditModel();
+    placeObjectMenu(clientX, clientY);
+  }
+  function showSectionMenu(section, clientX, clientY) {
+    objectMenuTarget = null;
+    objectMenuPoint = null;
+    objectMenuSection = section;
+    activeSectionId = section.id;
+    $("#object-menu-title").textContent = "Bidang potong " + (section.symbol || "");
+    $("#object-menu-comment").hidden = true;
+    $("#object-menu-hide").hidden = true;
+    for (const id of SECTION_MENU_IDS) {
+      const button = $("#" + id);
+      button.hidden = false;
+      button.disabled = !canEditModel();
+    }
+    $("#object-menu-section-hide").textContent = section.hidden ? "Tampilkan bidang" : "Sembunyikan bidang";
+    renderSections();
+    placeObjectMenu(clientX, clientY);
+    redraw();
+  }
+  function hideObjectMenu() {
+    $("#object-menu").hidden = true;
+    $("#object-menu-comment").hidden = false;
+    for (const id of SECTION_MENU_IDS) $("#" + id).hidden = true;
+    $("#object-menu-hide").hidden = true;
+    objectMenuTarget = null;
+    objectMenuPoint = null;
+    objectMenuSection = null;
+  }
+  function commentTargetBox(target) {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const face of state.hits) {
+      if (targetId(face.object) !== target) continue;
+      for (const [x, y] of face.points) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    return Number.isFinite(left) ? { left, top, right, bottom } : null;
+  }
+  function drawCommentPins() {
+    commentPins = [];
+    const counts = /* @__PURE__ */ new Map();
+    for (const comment of comments()) {
+      if (comment.parent || comment.resolved) continue;
+      counts.set(comment.target, (counts.get(comment.target) || 0) + 1);
+    }
+    if (!counts.size) return;
+    ctx.save();
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    for (const [target, count] of counts) {
+      const box = commentTargetBox(target);
+      if (!box) continue;
+      const label = String(count);
+      const width = 30 + Math.max(0, label.length - 1) * 6, height = 21;
+      const x = clamp(box.left - width - 8, 4, canvas.clientWidth - width - 4);
+      const y = clamp((box.top + box.bottom) / 2 - height / 2, 4, canvas.clientHeight - height - 4);
+      ctx.shadowColor = "#1b2b3a45";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, width, height, 10);
+      else ctx.rect(x, y, width, height);
+      ctx.fillStyle = "#fffdf8";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = activeCommentTarget === target ? "#d27a2b" : "#d9c7b1";
+      ctx.lineWidth = activeCommentTarget === target ? 1.7 : 1;
+      ctx.stroke();
+      ctx.strokeStyle = "#b46a2b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x + 6, y + 6, 10, 8, 2);
+      else ctx.rect(x + 6, y + 6, 10, 8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 9, y + 14);
+      ctx.lineTo(x + 8, y + 17);
+      ctx.lineTo(x + 12, y + 14);
+      ctx.stroke();
+      ctx.fillStyle = "#7c4a1c";
+      ctx.fillText(label, x + 20, y + 15);
+      commentPins.push({ target, x, y, width, height, count });
+    }
+    ctx.restore();
+  }
+  function commentPinAt(point) {
+    return commentPins.find((pin) => point[0] >= pin.x - 2 && point[0] <= pin.x + pin.width + 2 && point[1] >= pin.y - 2 && point[1] <= pin.y + pin.height + 2) || null;
+  }
+  $("#comments-toggle").onclick = () => toggleComments($("#comments-panel").hidden);
+  $("#comments-close").onclick = () => toggleComments(false);
+  $("#sections-toggle").onclick = () => toggleSections($("#sections-panel").hidden);
+  $("#sections-close").onclick = () => toggleSections(false);
+  $("#hidden-toggle").onclick = () => setHiddenMode(!state.showHidden);
+  $("#section-add").onclick = () => {
+    setTool("section");
+    toggleSections(false);
+    showStatus("Klik sebuah bidang pada model untuk menempatkan bidang potong.");
+  };
+  $("#comment-cancel").onclick = closeCommentComposer;
+  $("#comment-send").onclick = submitComment;
+  $("#comment-text").addEventListener("input", renderCommentMentions);
+  $("#comment-text").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+      submitComment();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCommentComposer();
+    }
+  });
+  $("#object-menu-comment").onclick = () => {
+    const target = objectMenuTarget;
+    const point = objectMenuPoint;
     hideObjectMenu();
-});
+    if (target) openCommentComposer(target, point?.x, point?.y);
+  };
+  $("#object-menu-section-move").onclick = () => {
+    const section = objectMenuSection;
+    hideObjectMenu();
+    if (section) beginSectionMove(section);
+  };
+  $("#object-menu-section-flip").onclick = () => {
+    const section = objectMenuSection;
+    hideObjectMenu();
+    if (section) updateSection(
+      section,
+      { normal: [-section.normal[0], -section.normal[1], -section.normal[2]] }
+    );
+  };
+  $("#object-menu-section-hide").onclick = () => {
+    const section = objectMenuSection;
+    hideObjectMenu();
+    if (section) updateSection(section, { hidden: !section.hidden });
+  };
+  $("#object-menu-hide").onclick = () => {
+    const target = objectMenuTarget;
+    hideObjectMenu();
+    if (target) toggleHideTarget(target);
+  };
+  $("#object-menu-section-delete").onclick = () => {
+    const section = objectMenuSection;
+    hideObjectMenu();
+    if (section) removeSection(section);
+  };
+  window.addEventListener("pointerdown", (event) => {
+    if (!$("#object-menu").hidden && !$("#object-menu").contains(
+      /** @type {Node} */
+      event.target
+    ))
+      hideObjectMenu();
+  });
+
+  // web/studio/comments-entry.js
+  Object.assign(window, {
+    commentTargetObjects,
+    commentTargetName,
+    renderComments,
+    focusCommentTarget,
+    toggleComments,
+    closeCommentComposer,
+    showObjectMenu,
+    showSectionMenu,
+    hideObjectMenu,
+    drawCommentPins,
+    commentPinAt
+  });
+})();
 
 function renderTree() {
   renderModelGridList();
