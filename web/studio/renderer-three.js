@@ -11,7 +11,88 @@ import earcut from 'earcut';
 
 THREE.ColorManagement.enabled = false;
 
-const VERTEX = `
+const FACE_VERTEX = `
+attribute vec3 color;
+attribute vec2 aUv;
+attribute float aPattern;
+attribute float aTile;
+varying vec3 vColor;
+varying vec2 vUv;
+varying float vTile;
+varying float vPattern;
+void main() {
+  vColor = color;
+  vUv = aUv;
+  vTile = max(aTile, 0.001);
+  vPattern = aPattern;
+  gl_Position = vec4(position.xy, position.z * 2.0 - 1.0, 1.0);
+}`;
+
+const FACE_FRAGMENT = `
+precision highp float;
+varying vec3 vColor;
+varying vec2 vUv;
+varying float vTile;
+varying float vPattern;
+uniform float uOpacity;
+
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float lineAt(float x, float w) {
+  float d = min(fract(x), 1.0 - fract(x));
+  return 1.0 - smoothstep(0.0, w, d);
+}
+
+float patternShade(float pattern, vec2 uv) {
+  float shade = 1.0;
+  if (pattern < 0.5) {
+    shade = 1.0;
+  } else if (pattern < 1.5) {
+    float row = floor(uv.y * 3.0);
+    float cx = uv.x + mod(row, 2.0) * 0.5;
+    float cy = uv.y * 3.0;
+    float line = max(lineAt(cx, 0.035), lineAt(cy, 0.05));
+    shade = 1.0 - 0.34 * line;
+  } else if (pattern < 2.5) {
+    float line = max(lineAt(uv.x * 1.5, 0.035), lineAt(uv.y * 1.5, 0.035));
+    shade = 1.0 - 0.28 * line;
+  } else if (pattern < 3.5) {
+    float plank = lineAt(uv.x * 3.0, 0.04);
+    float grain = hash21(floor(uv * vec2(3.0, 24.0)));
+    shade = 1.0 - 0.30 * plank - 0.06 * grain;
+  } else if (pattern < 4.5) {
+    shade = 1.0 - 0.25 * lineAt(uv.x * 2.0, 0.035);
+  } else if (pattern < 5.5) {
+    float row = floor(uv.y * 1.5);
+    float cx = uv.x * 1.5 + mod(row, 2.0) * 0.5;
+    float cy = uv.y * 1.5;
+    float line = max(lineAt(cx, 0.04), lineAt(cy, 0.04));
+    shade = 1.0 - 0.32 * line;
+  } else if (pattern < 9.5) {
+    float cell = pattern < 7.5 ? 16.0 : pattern < 8.5 ? 24.0 : 20.0;
+    float base = pattern < 7.5 ? 0.86 : pattern < 8.5 ? 0.92 : 0.90;
+    float amp = pattern < 7.5 ? 0.18 : pattern < 8.5 ? 0.10 : 0.16;
+    shade = base + amp * hash21(floor(uv * cell));
+  } else if (pattern < 10.5) {
+    shade = 0.94 + 0.06 * sin(uv.y * 60.0);
+  } else if (pattern < 11.5) {
+    float line = max(lineAt(uv.x * 1.5, 0.03), lineAt(uv.y * 1.5, 0.03));
+    shade = 1.0 - 0.18 * line;
+  } else {
+    float c = mod(floor(uv.x * 3.0) + floor(uv.y * 3.0), 2.0);
+    shade = 0.90 + 0.10 * c;
+  }
+  return shade;
+}
+
+void main() {
+  vec3 base = vColor * patternShade(vPattern, vUv / vTile);
+  gl_FragColor = vec4(base, uOpacity);
+}`;
+
+const EDGE_VERTEX = `
 attribute vec3 color;
 varying vec3 vColor;
 void main() {
@@ -19,11 +100,10 @@ void main() {
   gl_Position = vec4(position.xy, position.z * 2.0 - 1.0, 1.0);
 }`;
 
-const FRAGMENT = `
+const EDGE_FRAGMENT = `
 precision highp float;
 varying vec3 vColor;
-uniform float uOpacity;
-void main() { gl_FragColor = vec4(vColor, uOpacity); }`;
+void main() { gl_FragColor = vec4(vColor, 1.0); }`;
 
 const BG_VERTEX = `
 varying vec2 vUv;
@@ -89,9 +169,53 @@ function flat(points) {
   return result;
 }
 
+const PATTERN = {
+  paint: 0, brick: 1, block: 2, timber: 3, zinc: 4, tile: 5, glass: 6,
+  grass: 7, sand: 8, asphalt: 9, metal: 10, ceramic: 11, image: 12
+};
+
+/** @param {QreaseeHit} face */
+function patternFor(face) {
+  const preset = face.object.material ? materialById.get(face.object.material) : null;
+  return PATTERN[preset?.pattern] ?? 0;
+}
+
+/** @param {QreaseeHit} face */
+function tileFor(face) {
+  const preset = face.object.material ? materialById.get(face.object.material) : null;
+  const meters = (preset?.tileCm ?? face.object.material_scale ?? 30) / 100;
+  return meters > 0.001 ? meters : 0.3;
+}
+
+/** @param {QreaseeHit} face @returns {[number,number][]} */
+function faceUvs(face) {
+  const world = face.world && face.world.length === face.points.length ? face.world : null;
+  if (!world || world.length < 3) return face.points.map(point => [point[0] / 100, point[1] / 100]);
+  const origin = world[0];
+  let u = null;
+  for (let index = 1; index < world.length; index += 1) {
+    const delta = [world[index][0] - origin[0], world[index][1] - origin[1], world[index][2] - origin[2]];
+    const length = Math.hypot(delta[0], delta[1], delta[2]);
+    if (length > 1e-6) { u = delta.map(value => value / length); break; }
+  }
+  const normal = u ? faceNormal(world) : null;
+  if (!u || !normal) return face.points.map(point => [point[0] / 100, point[1] / 100]);
+  const cross = [
+    normal[1] * u[2] - normal[2] * u[1],
+    normal[2] * u[0] - normal[0] * u[2],
+    normal[0] * u[1] - normal[1] * u[0]
+  ];
+  const crossLength = Math.hypot(cross[0], cross[1], cross[2]);
+  if (crossLength < 1e-6) return face.points.map(point => [point[0] / 100, point[1] / 100]);
+  const v = cross.map(value => value / crossLength);
+  return world.map(point => {
+    const delta = [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]];
+    return [dotPoint(delta, u), dotPoint(delta, v)];
+  });
+}
+
 /** @param {QreaseeHit[]} hits */
-function pocketRimSet(hits) {
-  const floors = new Map(hits.filter(face => face.object.opening_id &&
+function pocketRimSet(hits) {  const floors = new Map(hits.filter(face => face.object.opening_id &&
     face.object.surface_role === 'pocket').map(face => [face.object.opening_id, face.object]));
   const rim = new Set();
   if (!floors.size) return rim;
@@ -250,8 +374,8 @@ export function createThreeRenderer() {
     const range = depthRange(hits);
     const selected = options.selected || state.selected;
     const hoverKey = options.hoverKey ?? state.hoverKey;
-    const opaque = { positions: [], colors: [] };
-    const glass = { positions: [], colors: [] };
+    const opaque = { positions: [], colors: [], uvs: [], patterns: [], tiles: [] };
+    const glass = { positions: [], colors: [], uvs: [], patterns: [], tiles: [] };
     const edges = { positions: [], colors: [] };
     const rim = pocketRimSet(hits);
     const segmentKey = (a, b) => {
@@ -259,9 +383,14 @@ export function createThreeRenderer() {
       const second = b.map(value => Math.round(value * 10000) / 10000);
       return JSON.stringify([first, second].sort());
     };
-    const add = (target, x, y, z, c) => {
+    const add = (target, x, y, z, c, uv, pattern, tile) => {
       target.positions.push(x, y, z);
       target.colors.push(c.r, c.g, c.b);
+      if (target.uvs) {
+        target.uvs.push(uv?.[0] || 0, uv?.[1] || 0);
+        target.patterns.push(pattern || 0);
+        target.tiles.push(tile || 1);
+      }
     };
     for (const face of hits) {
       if (face.points.length < 3) continue;
@@ -269,15 +398,23 @@ export function createThreeRenderer() {
       const hovered = !selectedFace && hoverKey &&
         (hoverKey === face.key || (face.smooth && hoverKey === face.object.id));
       const c = faceColor(face, options);
-      if (selectedFace) c.lerp(color('#c87936'), 0.35);
-      else if (hovered) c.lerp(color('#f0913b'), 0.15);
+      if (selectedFace) {
+        // Selection is shown by the orange outline, as in the Canvas renderer.
+        // Tinting the whole fill makes a selected roof look like a different
+        // material.
+      } else if (hovered) {
+        c.lerp(color('#f0913b'), 0.08);
+      }
       const glassFace = isGlass(face, options);
       const target = glassFace ? glass : opaque;
+      const uvs = faceUvs(face);
+      const pattern = patternFor(face);
+      const tile = tileFor(face);
       const triangles = earcut(flat(face.points));
       for (const index of triangles) {
         const point = face.points[index];
         add(target, ndcX(point[0], viewport.width), ndcY(point[1], viewport.height),
-          ndcDepth(point[2], range), c);
+          ndcDepth(point[2], range), c, uvs[index], pattern, tile);
       }
       if (face.smooth || face.quiet) continue;
       const edge = edgeColor(face, options, selected);
@@ -309,6 +446,11 @@ export function createThreeRenderer() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(data.colors, 3));
+    if (data.uvs?.length) {
+      geometry.setAttribute('aUv', new THREE.Float32BufferAttribute(data.uvs, 2));
+      geometry.setAttribute('aPattern', new THREE.Float32BufferAttribute(data.patterns, 1));
+      geometry.setAttribute('aTile', new THREE.Float32BufferAttribute(data.tiles, 1));
+    }
     return geometry;
   }
 
@@ -319,7 +461,7 @@ export function createThreeRenderer() {
     if (built.opaque.positions.length) {
       const mesh = new THREE.Mesh(buildGeometry(built.opaque), new THREE.ShaderMaterial({
         uniforms: { uOpacity: { value: 1 } },
-        vertexShader: VERTEX, fragmentShader: FRAGMENT,
+        vertexShader: FACE_VERTEX, fragmentShader: FACE_FRAGMENT,
         depthTest: true, depthWrite: true, side: THREE.DoubleSide
       }));
       mesh.frustumCulled = false;
@@ -329,7 +471,7 @@ export function createThreeRenderer() {
     if (built.glass.positions.length) {
       const mesh = new THREE.Mesh(buildGeometry(built.glass), new THREE.ShaderMaterial({
         uniforms: { uOpacity: { value: 0.26 } },
-        vertexShader: VERTEX, fragmentShader: FRAGMENT,
+        vertexShader: FACE_VERTEX, fragmentShader: FACE_FRAGMENT,
         transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide
       }));
       mesh.frustumCulled = false;
@@ -339,7 +481,7 @@ export function createThreeRenderer() {
     if (built.edges.positions.length) {
       const lines = new THREE.LineSegments(buildGeometry(built.edges), new THREE.ShaderMaterial({
         uniforms: { uOpacity: { value: 1 } },
-        vertexShader: VERTEX, fragmentShader: FRAGMENT,
+        vertexShader: EDGE_VERTEX, fragmentShader: EDGE_FRAGMENT,
         depthTest: true, depthWrite: false
       }));
       lines.frustumCulled = false;
@@ -401,6 +543,7 @@ export function createThreeRenderer() {
       if (!ensure() || !renderer || !scene || !camera) throw new Error('Three.js unavailable');
       if (canvas) canvas.style.display = 'block';
       const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== 'light';
+      renderer.setClearColor(dark ? 0x23272a : 0xd4dcdd, 1);
       const key = buildKey(hits, viewport, options);
       if (cache.hits !== hits || cache.key !== key ||
           cache.width !== viewport.width || cache.height !== viewport.height || cache.dark !== dark) {
