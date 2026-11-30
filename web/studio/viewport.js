@@ -2824,6 +2824,20 @@ window.addEventListener('resize',()=>{
   if (camera.perspective) camera.scale=focalPixels()/camera.distance;
   forceDraw();
 });
+// A ResizeObserver can miss a flex sibling changing the canvas box (docked
+// DevTools, opened inspector). Check the box every frame like the Three.js
+// viewport does, and repaint immediately when it changes.
+let lastCanvasSize = '';
+function watchCanvasSize() {
+  const size = canvas.clientWidth + 'x' + canvas.clientHeight;
+  if (size !== lastCanvasSize) {
+    lastCanvasSize = size;
+    if (camera.perspective) camera.scale = focalPixels() / camera.distance;
+    forceDraw();
+  }
+  requestAnimationFrame(watchCanvasSize);
+}
+requestAnimationFrame(watchCanvasSize);
 
 export {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
