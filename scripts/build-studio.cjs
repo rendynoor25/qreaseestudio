@@ -14,13 +14,14 @@ const bundle = (name, external = []) => esbuild.buildSync({
   write: false
 }).outputFiles[0].text;
 
-// state, units, i18n, comments, and modeling are ES modules. The rest of the
-// editor is still a shared legacy scope; each bundle assigns its public API to
-// window before the next source executes. Migrate one subsystem at a time.
+// state, units, i18n, comments, modeling, and viewport are ES modules. The
+// remaining bootstrap/layout sources still share a legacy scope; each bundle
+// assigns its public API to window before the next source executes.
 const output = (bundle('state-entry.js') + bundle('units-entry.js') + bundle('i18n-entry.js') + read('bootstrap.js') +
   bundle('comments-entry.js') +
   bundle('modeling-entry.js', ['../skp-import.js', '../cad-export.js']) +
-  ['viewport.js', 'layout.js'].map(read).join(''))
+  bundle('viewport-entry.js') +
+  read('layout.js'))
   .replace(/import\((['"])\.\.\/(cad-export|skp-import)\.js\1\)/g, 'import($1./$2.js$1)');
 const target = path.join(root, 'web', 'studio.js');
 if (process.argv.includes('--check')) {

@@ -1,0 +1,30 @@
+// Global bridge for the bundled viewport module. Keeping `typeof import`
+// preserves the JSDoc signatures used by the legacy bootstrap and layout.
+declare const bounds: typeof import('./viewport.js').bounds;
+declare const fit: typeof import('./viewport.js').fit;
+declare const zoom: typeof import('./viewport.js').zoom;
+declare const stagePoint: typeof import('./viewport.js').stagePoint;
+declare const redraw: typeof import('./viewport.js').redraw;
+declare const polygon: typeof import('./viewport.js').polygon;
+declare const scene: typeof import('./viewport.js').scene;
+declare const side: typeof import('./viewport.js').side;
+declare const overlap: typeof import('./viewport.js').overlap;
+declare const shade: typeof import('./viewport.js').shade;
+declare const svg: typeof import('./viewport.js').svg;
+declare const draw: typeof import('./viewport.js').draw;
+declare const previewMesh: typeof import('./viewport.js').previewMesh;
+declare const contains: typeof import('./viewport.js').contains;
+declare const pointer: typeof import('./viewport.js').pointer;
+declare const pickFace: typeof import('./viewport.js').pickFace;
+declare const pointToPolygonEdge: typeof import('./viewport.js').pointToPolygonEdge;
+declare const infer: typeof import('./viewport.js').infer;
+declare const drawingPoint: typeof import('./viewport.js').drawingPoint;
+declare const drawingCandidate: typeof import('./viewport.js').drawingCandidate;
+declare const shapePreview: typeof import('./viewport.js').shapePreview;
+declare const scaleSources: typeof import('./viewport.js').scaleSources;
+declare const applyScaleTypedFactor: typeof import('./viewport.js').applyScaleTypedFactor;
+declare const commitScaleDrag: typeof import('./viewport.js').commitScaleDrag;
+declare const pullChange: typeof import('./viewport.js').pullChange;
+declare const addArc: typeof import('./viewport.js').addArc;
+declare const lineObject: typeof import('./viewport.js').lineObject;
+declare const offsetOutline: typeof import('./viewport.js').offsetOutline;

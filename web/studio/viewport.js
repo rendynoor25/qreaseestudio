@@ -2712,3 +2712,10 @@ new ResizeObserver(()=>{
   if (camera.perspective) camera.scale=focalPixels()/camera.distance;
   redraw();
 }).observe(canvas);
+
+export {
+  bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
+  previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
+  drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
+  pullChange, addArc, lineObject, offsetOutline
+};
