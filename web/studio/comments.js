@@ -497,3 +497,7 @@ window.addEventListener('pointerdown',event=>{
   if (!$('#object-menu').hidden && !$('#object-menu').contains(/** @type {Node} */ (event.target)))
     hideObjectMenu();
 });
+
+export { commentTargetObjects, commentTargetName, renderComments, focusCommentTarget,
+  toggleComments, closeCommentComposer, showObjectMenu, showSectionMenu,
+  hideObjectMenu, drawCommentPins, commentPinAt };

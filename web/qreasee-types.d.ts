@@ -13,6 +13,25 @@ type QreaseeTool =
   | 'pull' | 'move' | 'rotate' | 'scale' | 'erase' | 'measure'
   | 'section' | 'bucket' | 'orbit' | 'pan';
 
+// Exposed by the bundled i18n module (web/studio/i18n-entry.js) to the legacy
+// concatenated editor files.
+declare function t(value: string): string;
+declare function uiLocale(): string;
+declare function initI18n(): void;
+declare function setLanguage(language: string): void;
+// Public API of the bundled comments module (web/studio/comments-entry.js).
+declare function commentTargetObjects(id: string): QreaseeObject[];
+declare function commentTargetName(id: string): string;
+declare function renderComments(): void;
+declare function focusCommentTarget(target: string): void;
+declare function toggleComments(force?: boolean): void;
+declare function closeCommentComposer(): void;
+declare function showObjectMenu(target: string, clientX: number, clientY: number): void;
+declare function showSectionMenu(section: QreaseeSectionPlane, clientX: number, clientY: number): void;
+declare function hideObjectMenu(): void;
+declare function drawCommentPins(): void;
+declare function commentPinAt(point: QreaseePoint2): any | null;
+
 interface QreaseeObjectEdit {
   type: 'object';
   before?: QreaseeObject | null;
@@ -205,6 +224,10 @@ interface QreaseeCloudConfig {
 }
 
 interface Window {
+  t?: (value: string) => string;
+  uiLocale?: () => string;
+  initI18n?: () => void;
+  setLanguage?: (language: string) => void;
   qreaseeDemoPost?: (url: string, request: any) => Promise<{ code: number; data: QreaseeResponse }>;
   qreaseeCloudPost?: boolean;
   qreaseeCloudConfig?: QreaseeCloudConfig;

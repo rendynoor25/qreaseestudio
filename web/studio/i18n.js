@@ -681,3 +681,5 @@ function initI18n() {
   });
 }
 (/** @type {any} */ (window)).qreaseeI18n={get language(){return uiLanguage;},setLanguage,t};
+
+export { t, uiLocale, initI18n, setLanguage };
