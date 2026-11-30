@@ -6123,7 +6123,7 @@
       } catch {
       }
     }
-    cachedPreference = isRendererMode(requested) ? requested : "three";
+    cachedPreference = isRendererMode(requested) ? requested : "canvas";
     return cachedPreference;
   }
   function setRendererPreference(mode) {
