@@ -115,12 +115,21 @@ function assert(condition, message) {
     await page.mouse.move(bx, by, { steps: 5 });
     await page.keyboard.type('3x2', { delay: 10 });
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => objects().length === 1, { timeout: 15000 });
+    await page.waitForFunction(() => objects().some(object => object.name === 'Bidang dari garis'), { timeout: 15000 });
     const drawn = await page.evaluate(() => {
-      const object = objects()[0];
-      return { width: +object.width.toFixed(2), depth: +object.depth.toFixed(2) };
+      const face = objects().find(object => object.name === 'Bidang dari garis');
+      const mesh = previewMesh(face);
+      const xs = mesh.vertices.map(point => point[0]);
+      const ys = mesh.vertices.map(point => point[1]);
+      return {
+        width: +(Math.max(...xs) - Math.min(...xs)).toFixed(2),
+        depth: +(Math.max(...ys) - Math.min(...ys)).toFixed(2),
+        lines: objects().filter(object => object.shape === 'line').length,
+        face: Boolean(face)
+      };
     });
     assert(drawn.width === 3 && drawn.depth === 2, 'Numeric rectangle must be 3 x 2, got ' + JSON.stringify(drawn));
+    assert(drawn.lines === 4 && drawn.face, 'Rectangle must create four edges and one inferred face, got ' + JSON.stringify(drawn));
 
     // The canvas Enter shortcut commits a typed size even when the input lost focus.
     await page.evaluate(() => {

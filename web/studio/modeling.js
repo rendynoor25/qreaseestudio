@@ -800,9 +800,42 @@ function placePlanarFace(object) {
   return batch(candidates.map(candidate=>candidate.object),after,[]);
 }
 
+/**
+ * A rectangle is created as four independent edges plus the inferred face,
+ * matching SketchUp: click any edge and delete it, and the face disappears.
+ * @param {QreaseeObject} object
+ */
+function explodeRectangle(object) {
+  const points = faceBoundary(object);
+  if (!points || points.length < 3) return placePlanarFace(object);
+  const segments = [];
+  for (let index = 0; index < points.length; index += 1) {
+    const line = lineObject(points[index], points[(index + 1) % points.length],
+      'Garis ' + object.name);
+    if (line) segments.push(line);
+  }
+  if (!segments.length) return placePlanarFace(object);
+  return batch([], segments, []).then(saved => {
+    if (saved) {
+      const face = objects()
+        .filter(item => item.shape === 'polygon' && item.name === 'Bidang dari garis')
+        .at(-1);
+      // Select the whole just-created rectangle: its four edges and the
+      // inferred face. Delete then removes the rectangle in one action, while
+      // clicking a single edge still deletes only that edge and the face.
+      const ids = new Set(segments.map(segment => segment.id));
+      if (face && !ids.has(face.id)) ids.add(face.id);
+      state.selected = ids;
+      refresh(true);
+      canvas.focus({ preventScroll: true });
+    }
+    return saved;
+  });
+}
+
 function insertRectangle(object,host) {
   const plainHost=!host || (!host.solid_id && host.height===0);
-  if (!object.wall_axis && !state.inside && plainHost) return placePlanarFace(object);
+  if (!object.wall_axis && !state.inside && plainHost) return explodeRectangle(object);
   if (!host || targetId(host)!==host.id || state.inside !== (host.container?.id??null))
     return addObject(object,false);
   if (host.height===0 && !host.solid_id) {
