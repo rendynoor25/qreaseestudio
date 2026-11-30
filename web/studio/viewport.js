@@ -145,6 +145,20 @@ function forceDraw() {
   draw();
 }
 
+/** @param {QreaseeObject[]} items @returns {boolean} */
+function revealObjects(items) {
+  if (!items?.length) return false;
+  const visible = items.some(object => {
+    const point = stagePoint([object.x, object.y, object.z + (object.height || 0) / 2]);
+    return Number.isFinite(point[0]) &&
+      point[0] >= 0 && point[0] <= canvas.clientWidth &&
+      point[1] >= 0 && point[1] <= canvas.clientHeight;
+  });
+  if (visible) return false;
+  fit();
+  return true;
+}
+
 function polygon(points) {
   ctx.beginPath();
   points.forEach(([x,y],index) => index ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
@@ -2815,5 +2829,6 @@ export {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
   previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
   drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
-  pullChange, addArc, lineObject, offsetOutline, gridSegments, forceDraw
+  pullChange, addArc, lineObject, offsetOutline, gridSegments, forceDraw,
+  revealObjects
 };

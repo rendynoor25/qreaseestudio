@@ -1414,6 +1414,16 @@ async function commit(edit, success) {
     try { refresh(true); } finally {
       if (typeof forceDraw === 'function') forceDraw(); else redraw();
     }
+    const added = edit.type === 'object'
+      ? (edit.after && !edit.before ? [edit.after] : [])
+      : edit.type === 'batch'
+        ? (edit.after || []).filter(after =>
+            !(edit.before || []).some(before => before.id === after.id))
+        : [];
+    if (added.length && !state.layout && typeof revealObjects === 'function' &&
+        revealObjects(added)) {
+      showStatus('Objek baru berada di luar pandangan; tampilan di-fit.');
+    }
     if (window.__lastEditSummary)
       window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
     return true;

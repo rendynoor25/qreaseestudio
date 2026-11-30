@@ -30,3 +30,4 @@ declare const lineObject: typeof import('./viewport.js').lineObject;
 declare const offsetOutline: typeof import('./viewport.js').offsetOutline;
 declare const gridSegments: typeof import('./viewport.js').gridSegments;
 declare const forceDraw: typeof import('./viewport.js').forceDraw;
+declare const revealObjects: typeof import('./viewport.js').revealObjects;
