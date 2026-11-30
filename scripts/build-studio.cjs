@@ -3,7 +3,6 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
-const read = name => fs.readFileSync(path.join(root, 'web', 'studio', name), 'utf8');
 const bundle = (name, external = []) => esbuild.buildSync({
   entryPoints: [path.join(root, 'web', 'studio', name)],
   bundle: true,
@@ -17,7 +16,7 @@ const bundle = (name, external = []) => esbuild.buildSync({
 // Every editor subsystem is an ES module except bootstrap. Bootstrap loads
 // after the context/units/i18n modules and before the feature modules; each
 // bundle assigns its public API to window until the final bridge cleanup.
-const output = (bundle('state-entry.js') + bundle('units-entry.js') + bundle('i18n-entry.js') + read('bootstrap.js') +
+const output = (bundle('state-entry.js') + bundle('units-entry.js') + bundle('i18n-entry.js') + bundle('bootstrap-entry.js') +
   bundle('comments-entry.js') +
   bundle('modeling-entry.js', ['../skp-import.js', '../cad-export.js']) +
   bundle('viewport-entry.js') +
