@@ -1284,7 +1284,7 @@ function accept(data) {
         fit();
         showStatus('Ruang model siap.');
       }
-      refresh(first);
+      try { refresh(first); } finally { redraw(); }
       if (first || oldTitle!==state.doc.sheet.title) rememberProject();
       scheduleThumbnailCapture(2100);
     }
@@ -1391,7 +1391,7 @@ async function commit(edit, success) {
     if (success) success(result.data.topology);
     const newFaces = result.data.topology?.added.filter(object=>object.profile?.inferred).length || 0;
     showStatus(newFaces ? newFaces+' bidang baru terbentuk dari garis.' : 'Perubahan tersimpan.');
-    refresh(true);
+    try { refresh(true); } finally { redraw(); }
     return true;
   } catch {
     if (state.epoch === epoch) {
@@ -1404,6 +1404,9 @@ async function commit(edit, success) {
     if (state.epoch === epoch) {
       state.busy = false;
       refreshButtons();
+      // Reconcile even if the edit response was incomplete (for example a
+      // delta without a mesh). The next frame must never wait for a reload.
+      setTimeout(() => { if (state.epoch === epoch) sync(); }, 0);
     }
   }
 }

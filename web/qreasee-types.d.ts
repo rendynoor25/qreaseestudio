@@ -251,6 +251,7 @@ interface Window {
   qreaseeDemoPost?: (url: string, request: any) => Promise<{ code: number; data: QreaseeResponse }>;
   qreaseeCloudPost?: boolean;
   qreaseeCloudConfig?: QreaseeCloudConfig;
+  qreaseeErrors?: string[];
   qreaseeRenderer?: {
     contract: number;
     modes: readonly string[];
