@@ -2,6 +2,7 @@
 
 // Supabase-backed preview. A room UUID in the link grants edit access.
 const cloudConfig = window.qreaseeCloudConfig;
+let deltaRpcAvailable = true;
 document.querySelector('#share').hidden = false;
 document.querySelector('#copy-link').disabled = false;
 window.qreaseeCloudPost = true;
@@ -24,6 +25,39 @@ async function cloudRpc(name, parameters) {
   return payload;
 }
 
+async function cloudExchange(parameters) {
+  if (deltaRpcAvailable) {
+    try {
+      return await cloudRpc('qreasee_exchange_delta', parameters);
+    } catch (error) {
+      const missing = /could not find the function|schema cache/i.test(String(error.message));
+      if (!missing) throw error;
+      deltaRpcAvailable = false;
+    }
+  }
+  return cloudRpc('qreasee_exchange', parameters);
+}
+
+function cloudChanges(payload) {
+  if (!payload) return null;
+  if (payload.delta) {
+    const meta = payload.meta || {};
+    const put = Array.isArray(payload.objects?.put) ? payload.objects.put : [];
+    const remove = Array.isArray(payload.objects?.remove) ? payload.objects.remove : [];
+    const meshes = demoMeshes({sheet: meta.sheet || {cut_height: 1.2}, objects: put});
+    return {
+      delta: true,
+      revision: payload.revision,
+      meta,
+      objects: {put, remove},
+      meshes: {put: put.map((object, index) => ({id: object.id, mesh: meshes.meshes[index]})), remove},
+      plans: {put: put.map((object, index) => ({id: object.id, plan: meshes.plans[index]})), remove}
+    };
+  }
+  if (payload.document) return {document: payload.document, ...demoMeshes(payload.document)};
+  return null;
+}
+
 window.qreaseeDemoPost = async (url, request) => {
   try {
     if (url === '/api/rooms') {
@@ -40,13 +74,12 @@ window.qreaseeDemoPost = async (url, request) => {
     }
     const room = url.match(/^\/api\/rooms\/([0-9a-f-]+)$/i)?.[1];
     if (!room) return { code: 404, data: { error: 'Ruang tidak ditemukan.' } };
-    const payload = await cloudRpc('qreasee_exchange', {
+    const payload = await cloudExchange({
       p_room: room, p_client: request.client, p_name: request.name || 'Tamu',
       p_revision: request.revision, p_edit: request.edit || null, p_cursor: request.cursor || null
     });
-    const document = payload.document;
     return { code: 200, data: {
-      changes: document ? { document, ...demoMeshes(document) } : null,
+      changes: cloudChanges(payload),
       peers: payload.peers || [], online_count: payload.online_count,
       topology: { added: [], removed: [] },
       can_manage: Boolean(payload.can_manage), role: payload.role || 'edit'
@@ -61,12 +94,12 @@ window.qreaseeDemoPost = async (url, request) => {
     let changes;
     if (code === 409) {
       try {
-        const latest = await cloudRpc('qreasee_exchange', {
+        const latest = await cloudExchange({
           p_room: url.slice('/api/rooms/'.length), p_client: request.client,
           p_name: request.name || 'Tamu', p_revision: null, p_edit: null,
           p_cursor: request.cursor || null
         });
-        changes = latest.document ? { document: latest.document, ...demoMeshes(latest.document) } : null;
+        changes = cloudChanges(latest);
       } catch { /* The next poll will retry. */ }
     }
     return { code, data: { error: code === 503 ? 'Ruang bersama belum siap: ' + error.message :
