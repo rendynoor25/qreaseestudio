@@ -1290,6 +1290,11 @@ function orbitPivot(point) {
   return origin.map((value,i)=>value+t*ray[i]);
 }
 
+/** Orbit around the current target, like OrbitControls; keep zoom on the cursor. */
+function orbitCenter() {
+  return [...camera.center];
+}
+
 /** @param {QreaseePoint2} point @param {QreaseePoint} origin @param {QreaseePoint2} horizontalNormal @returns {QreaseePoint|null} */
 function pointOnVerticalPlane(point,origin,horizontalNormal) {
   const [right,down,depth]=cameraAxes();
@@ -2085,7 +2090,7 @@ canvas.addEventListener('pointerdown',event=>{
   }
   if (tool === 'orbit' || tool === 'pan') {
     const axes=cameraAxes().map(axis=>[...axis]);
-    const pivot=tool==='orbit'?orbitPivot(start):null;
+    const pivot=tool==='orbit'?orbitCenter():null;
     const relative=pivot?.map((value,i)=>value-camera.center[i]);
     const coordinates=relative?.length?axes.map(axis=>axis.reduce((sum,value,i)=>sum+value*relative[i],0)):null;
     state.drag={tool,start,camera:{...camera},axes,pivot,coordinates};
