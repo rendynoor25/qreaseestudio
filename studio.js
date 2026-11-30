@@ -1,4 +1,88 @@
 (() => {
+  // web/studio/state.js
+  var identity = () => {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bits = crypto.getRandomValues(new Uint8Array(16));
+    bits[6] = bits[6] & 15 | 64;
+    bits[8] = bits[8] & 63 | 128;
+    const hex = [...bits].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  };
+  var storedName = (localStorage.getItem("qreasee-name") || "Tamu").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) || "Tamu";
+  var state = {
+    room: "",
+    client: identity(),
+    name: storedName,
+    doc: null,
+    meshes: [],
+    plans: [],
+    selected: /* @__PURE__ */ new Set(),
+    inside: null,
+    tool: "select",
+    layout: false,
+    busy: false,
+    snapping: true,
+    inference: null,
+    undo: [],
+    redo: [],
+    drag: null,
+    arcPending: null,
+    linePending: null,
+    linePress: null,
+    drawPending: null,
+    movePending: null,
+    rotatePending: null,
+    offsetPending: null,
+    offsetHover: null,
+    measurePending: null,
+    sectionPending: null,
+    sectionHover: null,
+    hits: [],
+    hoverKey: null,
+    epoch: 0,
+    polling: false,
+    syncFailures: 0,
+    peers: [],
+    cursor: null,
+    canManageShare: !window.qreaseeCloudPost,
+    shareRole: "edit",
+    showHidden: false
+  };
+  var camera = {
+    yaw: 0.62,
+    pitch: 0.48,
+    axes: null,
+    scale: 40,
+    base: 40,
+    baseDistance: 22,
+    x: 0,
+    y: 0,
+    center: [0, 0, 0],
+    distance: 22,
+    perspective: true
+  };
+  var editorContext = {
+    state,
+    camera,
+    layout: {
+      tool: "select",
+      selected: null,
+      drag: null,
+      dimensionStart: null,
+      activeViewId: null,
+      gridPending: null,
+      gridHover: null,
+      selectedGridId: null,
+      hoverGridId: null,
+      zoom: 1
+    }
+  };
+  var layoutRuntime = editorContext.layout;
+
+  // web/studio/state-entry.js
+  Object.assign(window, { state, camera, identity, editorContext, layoutRuntime });
+})();
+(() => {
   // web/studio/units.js
   var unitFactors = { m: 1, cm: 100, mm: 1e3 };
   var displayUnit = "m";
@@ -834,25 +918,6 @@ const tools = {
   pan: ['Geser kamera', '', 'Tarik untuk menggeser kamera']
 };
 
-const identity = () => {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const bits = crypto.getRandomValues(new Uint8Array(16));
-  bits[6] = (bits[6] & 15) | 64;
-  bits[8] = (bits[8] & 63) | 128;
-  const hex = [...bits].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
-};
-
-const storedName=(localStorage.getItem('qreasee-name') || 'Tamu')
-  .replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,32) || 'Tamu';
-/** @type {QreaseeState} */
-const state = {
-  room: '', client: identity(), name: storedName,
-  doc: null, meshes: [], plans: [], selected: new Set(), inside: null, tool: 'select', layout: false, busy: false,
-  snapping: true, inference: null,
-  undo: [], redo: [], drag: null, arcPending:null, linePending:null, linePress:null, drawPending:null,
-  movePending:null, rotatePending:null, offsetPending:null, offsetHover:null, measurePending:null, sectionPending:null, sectionHover:null, hits: [], hoverKey: null, epoch: 0, polling: false, syncFailures:0, peers:[], cursor:null, canManageShare:!window.qreaseeCloudPost, shareRole:'edit', showHidden:false
-};
 const canvas = $('#viewport');
 const ctx = canvas.getContext('2d');
 /** @param {number} size @param {(surface: CanvasRenderingContext2D)=>void} paint @returns {CanvasPattern|string} */
@@ -877,15 +942,6 @@ const hoverPattern = createSurfacePattern(9, surface => {
   surface.moveTo(6,3); surface.lineTo(3,6);
   surface.stroke();
 });
-/** @type {QreaseeCamera} */
-const camera = { yaw: .62, pitch: .48, axes:null, scale: 40, base: 40, baseDistance:22,
-  x: 0, y: 0, center:[0,0,0], distance:22, perspective:true };
-/** @type {import('./editor-context').EditorContext} */
-const editorContext = {state,camera,layout:{
-  tool:'select',selected:null,drag:null,dimensionStart:null,activeViewId:null,
-  gridPending:null,gridHover:null,selectedGridId:null,hoverGridId:null,zoom:1
-}};
-const layoutRuntime = editorContext.layout;
 const perspectiveFov = 35*Math.PI/180;
 const nearPlane = .01;
 /** @type {{id: QreaseeMaterial, name: string, color: string, pattern: string, tileCm: number, image?: string}[]} */
