@@ -28,6 +28,7 @@ publish room links, access tokens, or project exports in a public issue.
 - Admin metrics expose account emails, so the dashboard is limited to the
   allowlist and should not be screen-shared publicly.
 - Tables are not exposed directly to `anon` or `authenticated`.
+- Revision history (`qreasee_room_revisions`) is written by a security-definer trigger, read only by the delta RPC, and has no client grants.
 - Room identifiers are validated UUIDs before use.
 
 ### A02 Cryptographic Failures
@@ -92,7 +93,7 @@ publish room links, access tokens, or project exports in a public issue.
 
 ## Operational checklist
 
-1. Keep `supabase/001` through `supabase/007` applied in order.
+1. Keep `supabase/001` through `supabase/009` applied in order.
 2. Keep the Google OAuth client secret only in Supabase.
 3. Do not commit `.env.local` or user access tokens.
 4. Use HTTPS for any deployment reachable outside localhost.

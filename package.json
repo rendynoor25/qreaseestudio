@@ -7,8 +7,9 @@
     "check:generated": "node scripts/build-studio.cjs --check && node scripts/build-line.cjs --check && node scripts/build-cad.cjs --check",
     "build:studio": "node scripts/build-studio.cjs",
     "build:types": "node scripts/generate-types.cjs",
-    "verify": "npm run check && npm run check:contract && npm run check:types && npm run check:generated && node scripts/test-line-geometry.cjs && cargo test --locked",
+    "verify": "npm run check && npm run check:contract && npm run check:types && npm run check:generated && node scripts/test-line-geometry.cjs && node scripts/test-cloud-delta.cjs && cargo test --locked",
     "test:geometry": "node scripts/build-line.cjs && node scripts/test-line-geometry.cjs",
+    "test:cloud-delta": "node scripts/test-cloud-delta.cjs",
     "build:line": "node scripts/build-line.cjs",
     "build:cad": "node scripts/build-cad.cjs",
     "build:demo": "node scripts/build-demo.cjs"

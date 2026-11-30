@@ -24,7 +24,8 @@ Server Rust mengirim dua bentuk `changes`:
 - **Snapshot penuh** `{ document, meshes, plans }` untuk muat pertama, klien yang tertinggal lebih dari satu revisi, atau setelah konflik.
 - **Delta** `{ delta: true, revision, meta, objects: {put,remove}, meshes: {put,remove}, plans: {put,remove} }` bila klien berada dalam beberapa revisi terakhir yang masih disimpan server. Server menyimpan empat dokumen revisi sebelumnya per room; respons edit dan polling yang tidak terlalu tertinggal memakai jalur ini sehingga klien tidak menerima ulang seluruh model.
 - Klien `applyChanges()` menggabungkan delta berdasarkan id, mempertahankan urutan objek, menghapus id yang hilang, menambahkan objek baru, dan menjaga array `meshes`/`plans` tetap sejajar dengan `objects`.
-- Mode Supabase masih mengirim snapshot penuh; klien menerima kedua bentuk. Jika ingin menghemat bandwidth cloud, RPC perlu menyediakan delta dengan kontrak yang sama.
+- Mode Supabase memakai jalur yang sama melalui `qreasee_exchange_delta`; tabel `qreasee_room_revisions` menyimpan riwayat terbatas dan trigger menangkap dokumen sebelum setiap edit. Jika migrasi 009 belum diterapkan, klien otomatis memakai `qreasee_exchange` dengan snapshot penuh.
+- `schema_version` pada dokumen dimigrasikan saat room Rust dimuat dan oleh trigger `qreasee_ensure_schema_version` di cloud.
 
 ## Menelusuri bug
 

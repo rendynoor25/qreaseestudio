@@ -519,7 +519,12 @@ impl Studio {
             .iter()
             .find(|document| request.revision == Some(document.revision))
         {
-            Some(document_delta(base, &room.document))
+            if base.sheet == room.document.sheet {
+                Some(document_delta(base, &room.document))
+            } else {
+                // Sheet edits can change cut heights and therefore every plan.
+                Some(full_changes(&room.document))
+            }
         } else {
             Some(full_changes(&room.document))
         };

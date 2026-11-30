@@ -42,6 +42,17 @@ const [a, b] = [randomUUID(), randomUUID()];
     p_room: room, p_client: client, p_name: client === a ? 'Klien A' : 'Klien B',
     p_revision: revision, p_edit: edit, p_cursor: null
   });
+  const optionalDelta = async (client, revision) => {
+    try {
+      return await rpc('qreasee_exchange_delta', {
+        p_room: room, p_client: client, p_name: 'Klien delta',
+        p_revision: revision, p_edit: null, p_cursor: null
+      });
+    } catch (error) {
+      if (/Could not find the function|schema cache/i.test(error.message)) return null;
+      throw error;
+    }
+  };
   const first = object(randomUUID(), 0);
   const created = await exchange(a, 0, { type: 'object', before: null, after: first });
   assert.equal(created.document.revision, 1);
@@ -49,6 +60,20 @@ const [a, b] = [randomUUID(), randomUUID()];
   assert.equal(seen.document.objects[0].id, first.id);
   assert.equal(seen.peers.length, 2);
   assert.equal(seen.online_count, 2);
+  const delta = await optionalDelta(b, 0);
+  if (delta) {
+    assert.equal(delta.delta, true);
+    assert.equal(delta.revision, 1);
+    assert.equal(delta.document, undefined);
+    assert.equal(delta.objects.put[0].id, first.id);
+    assert.deepEqual(delta.objects.remove, []);
+    assert.equal(delta.meta.sheet.title, sheet.title);
+    const stale = await optionalDelta(b, 99);
+    assert.equal(stale.document.revision, 1);
+    console.log('Supabase delta response OK.');
+  } else {
+    console.log('Supabase delta RPC not applied; skipped delta assertions.');
+  }
   const changed = object(first.id, 1);
   const updated = await exchange(a, 1, { type: 'object', before: first, after: changed });
   assert.equal(updated.document.revision, 2);
