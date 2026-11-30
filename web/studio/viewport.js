@@ -133,6 +133,14 @@ function redraw() {
   if (!frame) frame = requestAnimationFrame(draw);
 }
 
+// Cancel any pending frame and paint synchronously. Edit commits call this so
+// a lost or throttled requestAnimationFrame can never leave a stale canvas.
+function forceDraw() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  draw();
+}
+
 function polygon(points) {
   ctx.beginPath();
   points.forEach(([x,y],index) => index ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
@@ -2796,5 +2804,5 @@ export {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
   previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
   drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
-  pullChange, addArc, lineObject, offsetOutline, gridSegments
+  pullChange, addArc, lineObject, offsetOutline, gridSegments, forceDraw
 };

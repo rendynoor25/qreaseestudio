@@ -1285,7 +1285,9 @@ function accept(data) {
         fit();
         showStatus('Ruang model siap.');
       }
-      try { refresh(first); } finally { redraw(); }
+      try { refresh(first); } finally {
+        if (typeof forceDraw === 'function') forceDraw(); else redraw();
+      }
       if (first || oldTitle!==state.doc.sheet.title) rememberProject();
       scheduleThumbnailCapture(2100);
     }
@@ -1409,7 +1411,9 @@ async function commit(edit, success) {
     if (success) success(result.data.topology);
     const newFaces = result.data.topology?.added.filter(object=>object.profile?.inferred).length || 0;
     showStatus(newFaces ? newFaces+' bidang baru terbentuk dari garis.' : 'Perubahan tersimpan.');
-    try { refresh(true); } finally { redraw(); }
+    try { refresh(true); } finally {
+      if (typeof forceDraw === 'function') forceDraw(); else redraw();
+    }
     if (window.__lastEditSummary)
       window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
     return true;

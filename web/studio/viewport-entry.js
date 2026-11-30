@@ -2,7 +2,7 @@ import {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
   previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
   drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
-  pullChange, addArc, lineObject, offsetOutline, gridSegments
+  pullChange, addArc, lineObject, offsetOutline, gridSegments, forceDraw
 } from './viewport.js';
 import {
   RENDERER_CONTRACT_VERSION, RENDERER_MODES, RENDERER_STORAGE_KEY,
@@ -18,6 +18,7 @@ Object.assign(window, {
   previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
   drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
   pullChange, addArc, lineObject, offsetOutline, gridSegments,
+  forceDraw,
   // Public renderer contract. 5A.2 registers `webgl2` here; Canvas remains the
   // default until the WebGL2 pass matches texture, selection, and section.
   qreaseeRenderer: {
