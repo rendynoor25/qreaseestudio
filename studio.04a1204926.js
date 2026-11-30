@@ -2319,8 +2319,10 @@
       if (state.epoch !== epoch) return false;
       if (result.code !== 200) rollback?.();
       if (result.code === 200) accept(result.data);
-      if (result.code === 200 && edit2.type === "object" && edit2.after && !edit2.before)
-        ensureObjectVisible(edit2.after);
+      if (result.code === 200) {
+        const added2 = edit2.type === "object" ? edit2.after && !edit2.before ? [edit2.after] : [] : edit2.type === "batch" ? edit2.after || [] : [];
+        for (const object of added2) ensureObjectVisible(object);
+      }
       if (result.code !== 200) {
         if (result.code === 409) refresh(true);
         showStatus(result.data.error || "Perubahan gagal disimpan.");
@@ -5144,12 +5146,21 @@
       if (line) segments.push(line);
     }
     if (!segments.length) return placePlanarFace(object);
-    return batch([], segments, []).then((saved) => {
+    const loop = typeof QreaseeLine !== "undefined" ? QreaseeLine.closedLoop(segments, segments[0]) : null;
+    const geometry = loop && QreaseeLine.polygonFromLoop(loop);
+    const polygon = geometry && {
+      id: identity(),
+      name: "Bidang dari garis",
+      shape: "polygon",
+      ...geometry,
+      height: 0,
+      rotation: 0,
+      color: object.color
+    };
+    const after = polygon ? [...segments, polygon] : segments;
+    return batch([], after, []).then((saved) => {
       if (saved) {
-        const face = objects().filter((item) => item.shape === "polygon" && item.name === "Bidang dari garis").at(-1);
-        const ids = new Set(segments.map((segment) => segment.id));
-        if (face && !ids.has(face.id)) ids.add(face.id);
-        state.selected = ids;
+        state.selected = new Set(after.map((item) => item.id).filter(Boolean));
         refresh(true);
         canvas.focus({ preventScroll: true });
       }
