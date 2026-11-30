@@ -10,15 +10,16 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     net::{IpAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
 
-const MAX_BODY: usize = 262_144;
+const MAX_BODY: usize = 8 * 1024 * 1024;
 const CONNECTION_LIMIT: usize = 64;
 const DELTA_HISTORY: usize = 4;
+const MAX_ROOMS: usize = 128;
 const HTML: &str = include_str!("../web/index.html");
 const CSS: &str = include_str!("../web/studio.css");
 const JS: &str = include_str!("../web/studio.js");
@@ -37,6 +38,7 @@ struct Room {
     document: Document,
     history: VecDeque<Document>,
     peers: HashMap<Uuid, Peer>,
+    last_seen: Instant,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -68,6 +70,9 @@ struct Studio {
     // geometry work and durable writes in one project do not block the others.
     rooms: Mutex<HashMap<Uuid, Arc<Mutex<Room>>>>,
     limits: Mutex<HashMap<IpAddr, (Instant, u32)>>,
+    started: Instant,
+    requests: AtomicU64,
+    errors: AtomicU64,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +92,9 @@ fn main() -> io::Result<()> {
         directory,
         rooms: Mutex::new(HashMap::new()),
         limits: Mutex::new(HashMap::new()),
+        started: Instant::now(),
+        requests: AtomicU64::new(0),
+        errors: AtomicU64::new(0),
     });
     let listener = TcpListener::bind(&address)?;
     println!("Qreasee · http://{}", listener.local_addr()?);
@@ -149,6 +157,10 @@ fn serve(mut stream: TcpStream, studio: &Studio) -> io::Result<()> {
     let [method, path, "HTTP/1.1" | "HTTP/1.0"] = parts.as_slice() else {
         return reject(&mut stream, "400 Bad Request", "Permintaan tidak valid.");
     };
+    studio.requests.fetch_add(1, Ordering::Relaxed);
+    if path.starts_with("/api/") {
+        log_event("request", json!({ "method": method, "path": path }));
+    }
     let mut length = None;
     let mut json_input = false;
     let mut accepted_headers = false;
@@ -287,6 +299,7 @@ fn serve(mut stream: TcpStream, studio: &Studio) -> io::Result<()> {
             "image/png",
             OG_IMAGE,
         ),
+        ("GET", "/metrics") => send_json(&mut stream, "200 OK", studio.metrics()),
         ("POST", _) if !json_input => reject(
             &mut stream,
             "415 Unsupported Media Type",
@@ -318,7 +331,14 @@ fn serve(mut stream: TcpStream, studio: &Studio) -> io::Result<()> {
                 return reject(&mut stream, "400 Bad Request", "Perintah tidak valid.");
             };
             let (status, payload) = studio.exchange(id, request)?;
-            send_json(&mut stream, status, payload)
+            let etag = payload
+                .get("revision")
+                .and_then(Value::as_u64)
+                .map(|revision| format!("\"r{revision}\""));
+            match etag {
+                Some(etag) => send_json_etag(&mut stream, status, payload, &etag),
+                None => send_json(&mut stream, status, payload),
+            }
         }
         _ => reject(&mut stream, "404 Not Found", "Halaman tidak ditemukan."),
     }
@@ -327,6 +347,7 @@ fn serve(mut stream: TcpStream, studio: &Studio) -> io::Result<()> {
 fn full_changes(document: &Document) -> Value {
     json!({
         "document": document,
+        "etag": format!("r{}", document.revision),
         "meshes": document.objects.iter().map(Object::mesh).collect::<Vec<_>>(),
         "plans": document.objects.iter()
             .map(|object| object.plan(document.sheet.cut_height))
@@ -376,6 +397,7 @@ fn document_delta(previous: &Document, current: &Document) -> Value {
     json!({
         "delta": true,
         "revision": current.revision,
+        "etag": format!("r{}", current.revision),
         "meta": {
             "sheet": current.sheet,
             "comments": current.comments,
@@ -388,6 +410,24 @@ fn document_delta(previous: &Document, current: &Document) -> Value {
         "meshes": { "put": meshes, "remove": &remove },
         "plans": { "put": plans, "remove": &remove }
     })
+}
+
+fn unix_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// Structured single-line logs keep local and hosted runs easy to ingest.
+fn log_event(kind: &str, fields: Value) {
+    let mut event = json!({ "ts": unix_timestamp(), "event": kind });
+    if let (Some(map), Some(extra)) = (event.as_object_mut(), fields.as_object()) {
+        for (key, value) in extra {
+            map.insert(key.clone(), value.clone());
+        }
+    }
+    println!("{event}");
 }
 
 impl Studio {
@@ -406,6 +446,19 @@ impl Studio {
             entry.1 += 1;
             true
         }
+    }
+
+    fn metrics(&self) -> Value {
+        let rooms = self.rooms.lock().map(|rooms| rooms.len()).unwrap_or(0);
+        json!({
+            "rooms": rooms,
+            "max_rooms": MAX_ROOMS,
+            "requests": self.requests.load(Ordering::Relaxed),
+            "errors": self.errors.load(Ordering::Relaxed),
+            "uptime_seconds": self.started.elapsed().as_secs(),
+            "revision_history": DELTA_HISTORY,
+            "max_connections": CONNECTION_LIMIT
+        })
     }
 
     fn exchange(&self, id: Uuid, request: RequestData) -> io::Result<(&'static str, Value)> {
@@ -430,15 +483,34 @@ impl Studio {
                     document,
                     history: VecDeque::new(),
                     peers: HashMap::new(),
+                    last_seen: Instant::now(),
                 })));
             }
             Arc::clone(rooms.get(&id).expect("room loaded"))
         };
+        if let Ok(mut rooms) = self.rooms.lock() {
+            if rooms.len() > MAX_ROOMS {
+                let oldest = rooms
+                    .iter()
+                    .filter_map(|(id, room)| {
+                        room.try_lock()
+                            .ok()
+                            .map(|room| (*id, room.last_seen))
+                    })
+                    .min_by_key(|(_, seen)| *seen)
+                    .map(|(id, _)| id);
+                if let Some(id) = oldest {
+                    rooms.remove(&id);
+                    log_event("room-evicted", json!({ "room": id.to_string() }));
+                }
+            }
+        }
         let mut room_state = room_state
             .lock()
             .map_err(|_| io::Error::other("Room state lock poisoned"))?;
         let room = &mut *room_state;
         let now = Instant::now();
+        room.last_seen = now;
         room.peers
             .retain(|_, peer| now.duration_since(peer.seen) < Duration::from_secs(8));
         let name: String = request
@@ -595,15 +667,38 @@ fn send_json(stream: &mut TcpStream, status: &str, body: Value) -> io::Result<()
     )
 }
 
+fn send_json_etag(stream: &mut TcpStream, status: &str, body: Value, etag: &str) -> io::Result<()> {
+    respond_etag(
+        stream,
+        status,
+        "application/json",
+        &serde_json::to_vec(&body)?,
+        Some(etag),
+    )
+}
+
 fn respond(
     stream: &mut TcpStream,
     status: &str,
     content_type: &str,
     body: &[u8],
 ) -> io::Result<()> {
+    respond_etag(stream, status, content_type, body, None)
+}
+
+fn respond_etag(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+    etag: Option<&str>,
+) -> io::Result<()> {
+    let etag = etag
+        .map(|value| format!("ETag: {value}\r\n"))
+        .unwrap_or_default();
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Permitted-Cross-Domain-Policies: none\r\nReferrer-Policy: no-referrer\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{etag}Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Permitted-Cross-Domain-Policies: none\r\nReferrer-Policy: no-referrer\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\r\n\r\n",
         body.len(),
     )?;
     stream.write_all(body)

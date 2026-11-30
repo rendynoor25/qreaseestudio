@@ -722,14 +722,6 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){lastSync=Date.now();sync();}
 });
 window.addEventListener('online',()=>{lastSync=Date.now();sync();});
-initI18n();
-if (roomFromHash()) openRoom();
-else {
-  renderHomeAccount();
-  if (window.qreaseeAuth) window.qreaseeAuth.ready.then(()=>renderProjectHome())
-    .catch(()=>renderProjectHome());
-  else renderProjectHome();
-}
 
 export {
   sheetLayout, grids, modelGridAt, drawModelGrids, saveSheetLayout, exitLayoutView,

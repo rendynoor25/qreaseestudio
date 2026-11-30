@@ -28,3 +28,4 @@ declare const pullChange: typeof import('./viewport.js').pullChange;
 declare const addArc: typeof import('./viewport.js').addArc;
 declare const lineObject: typeof import('./viewport.js').lineObject;
 declare const offsetOutline: typeof import('./viewport.js').offsetOutline;
+declare const gridSegments: typeof import('./viewport.js').gridSegments;

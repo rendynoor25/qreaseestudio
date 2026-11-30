@@ -251,6 +251,22 @@ interface Window {
   qreaseeDemoPost?: (url: string, request: any) => Promise<{ code: number; data: QreaseeResponse }>;
   qreaseeCloudPost?: boolean;
   qreaseeCloudConfig?: QreaseeCloudConfig;
+  qreaseeRenderer?: {
+    contract: number;
+    modes: readonly string[];
+    storageKey: string;
+    readonly preference: string;
+    setPreference(mode: string): string;
+    isMode(value: unknown): boolean;
+    available(): string[];
+    active(): any;
+    get(id: string): any;
+    register(renderer: any): void;
+    renderScene(hits: any[], viewport: any, options?: any): any;
+    stats(): any;
+    resetStats(): any;
+    probeWebGL2(): any;
+  };
   qreaseeAuth?: {
     ready: Promise<unknown>;
     session(): Promise<{ access_token: string }>;

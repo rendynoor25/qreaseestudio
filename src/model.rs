@@ -719,6 +719,9 @@ pub struct Document {
 
 /// Current on-disk document format. Bump this whenever a migration is needed.
 pub const CURRENT_SCHEMA_VERSION: u64 = 2;
+/// Stopgap for hospital/high-rise studies until documents are stored per
+/// object. The renderer is benchmarked well above this object count.
+pub const MAX_OBJECTS: usize = 2000;
 
 fn default_schema_version() -> u64 {
     1
@@ -1021,8 +1024,8 @@ fn apply_objects(
             }
         }
     }
-    if next.len() > 250 {
-        return Err("Batas ruang model adalah 250 objek.");
+    if next.len() > MAX_OBJECTS {
+        return Err("Batas ruang model adalah 2000 objek.");
     }
     validate_containers(&next)?;
     document.comments.retain(|comment| {
@@ -1055,7 +1058,7 @@ pub fn initialize_faces(document: &mut Document) -> bool {
     document.faces_initialized = true;
     let mut objects = document.objects.clone();
     if crate::topology::initialize_faces(&mut objects) == 0
-        || objects.len() > 250
+        || objects.len() > MAX_OBJECTS
         || validate_containers(&objects).is_err()
     {
         return false;

@@ -35,7 +35,7 @@
 <body class="landing">
   <section id="project-home" class="project-home" aria-labelledby="home-title">
     <header class="home-header">
-      <div class="home-brand" aria-label="Qreasee"><img class="dark-logo" src="./qreasee-logo.png" alt="Qreasee"><img class="light-logo" src="./qreasee-logo-black.png" alt="" aria-hidden="true"></div>
+      <div class="home-brand" aria-label="Qreasee"><img class="dark-logo" src="./qreasee-logo.png" alt=""><img class="light-logo" src="./qreasee-logo-black.png" alt="" aria-hidden="true"><span class="home-wordmark">Qreasee</span></div>
       <span class="home-header-label">Ruang kerja kolaboratif</span>
       <div class="home-header-actions">
         <button id="home-language" class="home-theme home-language" type="button" title="Ganti bahasa" aria-label="Ganti bahasa"><span data-icon="globe" aria-hidden="true"></span><span data-lang-label>ID</span></button>
@@ -73,10 +73,10 @@
     <footer class="home-footer"><span>Qreasee · Rancang bersama, komentari di file.</span><span>Komentar per objek · Kolaborasi real-time</span></footer>
   </section>
   <header class="app-header">
-    <div class="identity" aria-label="Qreasee">
-      <img class="brand-logo dark-logo" src="./qreasee-logo.png" alt="Qreasee">
+    <a class="identity" href="./" title="Kembali ke dasbor Qreasee" aria-label="Kembali ke dasbor Qreasee">
+      <img class="brand-logo dark-logo" src="./qreasee-logo.png" alt="">
       <img class="brand-logo light-logo" src="./qreasee-logo-black.png" alt="" aria-hidden="true">
-    </div>
+    </a>
     <div class="project">
       <span data-icon="folder" aria-hidden="true"></span>
       <strong id="project-title">Qreasee</strong>
@@ -156,6 +156,7 @@
       </div>
     </aside>
     <section class="stage" id="model-stage" aria-label="Kanvas model">
+      <canvas id="viewport-gl" aria-hidden="true"></canvas>
       <canvas id="viewport" tabindex="0" aria-label="Kanvas model 3D"></canvas>
       <div id="bucket-palette" class="bucket-palette" hidden>
         <div class="bucket-palette-head"><span data-icon="bucket" aria-hidden="true"></span><div><strong>Material</strong><small id="bucket-current">Cat dasar</small></div></div>

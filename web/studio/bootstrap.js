@@ -1159,7 +1159,7 @@ async function openRoom(createBlank) {
       .replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,32) || 'Tamu';
   }
   state.busy = false;
-  exitLayoutView();
+  if (typeof exitLayoutView === 'function') exitLayoutView();
   layoutRuntime.selected = null;
   $('#layout-selection').hidden = true;
   state.room = '';
@@ -1520,7 +1520,8 @@ function refresh(force = false) {
     $('#revision').textContent = t('Revisi') + ' ' + doc.revision;
   }
   if (state.inside && !members(state.inside).length) state.inside=null;
-  if(layoutRuntime.selectedGridId&&!grids().some(grid=>grid.id===layoutRuntime.selectedGridId))layoutRuntime.selectedGridId=null;
+  if(layoutRuntime.selectedGridId && typeof grids === 'function' &&
+    !grids().some(grid=>grid.id===layoutRuntime.selectedGridId))layoutRuntime.selectedGridId=null;
   const valid=new Set(objects().map(targetId));
   state.selected=new Set([...state.selected].filter(id=>valid.has(id)));
   refreshButtons();

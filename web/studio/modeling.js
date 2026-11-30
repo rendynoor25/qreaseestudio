@@ -1551,8 +1551,8 @@ $('#skp-file').onchange = async event => {
   try {
     const {importSkp} = await import('../skp-import.js');
     const imported = importSkp(await file.arrayBuffer(), file.name);
-    if (state.doc.objects.length + imported.length > 250) throw new Error('Ruang model melebihi batas 250 objek.');
-    if (JSON.stringify({type:'batch',before:[],after:imported}).length > 200_000) throw new Error('Impor terlalu besar untuk satu perubahan kolaborasi.');
+    if (state.doc.objects.length + imported.length > 2000) throw new Error('Ruang model melebihi batas 2000 objek.');
+    if (JSON.stringify({type:'batch',before:[],after:imported}).length > 2_000_000) throw new Error('Impor terlalu besar untuk satu perubahan kolaborasi.');
     const deadline=Date.now()+6000;
     while (state.busy && Date.now()<deadline)
       await new Promise(resolve=>setTimeout(resolve,100));

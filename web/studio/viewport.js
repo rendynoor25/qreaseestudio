@@ -1,3 +1,8 @@
+import {
+  createCanvasRenderer, registerRenderer, renderScene, resolveRenderer
+} from './renderer.js';
+import { createWebGL2Renderer } from './renderer-webgl.js';
+
 function bounds(points) {
   /** @type {QreaseePoint} */
   const min = [Infinity,Infinity,Infinity];
@@ -567,7 +572,8 @@ function smoothTone(face) {
   return .68+.24*Math.abs((normal[0]*.55+normal[1]*.45)/length);
 }
 
-function drawGrid(width,height) {
+/** @returns {{a:number[], b:number[], color:string, weight:number}[]} */
+function gridSegments(width,height) {
   const dark=document.body.dataset.theme!=='light';
   const minor=dark?'#3f4447':'#c4cfd1';
   const major=dark?'#51575b':'#acb9bd';
@@ -578,12 +584,14 @@ function drawGrid(width,height) {
     const point=ground([width*i/4,height*j/4]);
     if(point) samples.push(point);
   }
-  if (!samples.length) return;
+  if (!samples.length) return [];
   const corners=samples;
   const {min,max} = bounds(corners);
+  /** @type {{a:number[], b:number[], color:string, weight:number}[]} */
+  const segments=[];
   const gridLine=(start,end,color,weight)=>{
     const a=stagePoint(start), b=stagePoint(end);
-    if (Number.isFinite(a[0]) && Number.isFinite(b[0])) strokeLine(a,b,color,weight);
+    if (Number.isFinite(a[0]) && Number.isFinite(b[0])) segments.push({a,b,color,weight});
   };
   const step = Math.max(1, 10**Math.ceil(Math.log10(Math.max(max[0]-min[0],max[1]-min[1])/150)));
   for (let x=Math.floor(min[0]/step)*step; x<=max[0]; x+=step) {
@@ -594,6 +602,12 @@ function drawGrid(width,height) {
     gridLine([min[0],y,0],[max[0],y,0],
       y === 0 ? yAxis : y%(5*step)===0 ? major : minor, y === 0 ? 1.1 : .75);
   }
+  return segments;
+}
+
+function drawGrid(width,height) {
+  for (const segment of gridSegments(width,height))
+    strokeLine(segment.a,segment.b,segment.color,segment.weight);
 }
 
 function svg(name, attributes={}, content) {
@@ -620,22 +634,154 @@ function drawAxes() {
   holder.replaceChildren(axes);
 }
 
-function draw() {
-  frame = 0;
-  if (state.layout) return;
-  const width = canvas.clientWidth, height = canvas.clientHeight;
-  const pixel = Math.min(2,window.devicePixelRatio || 1);
-  if (!width || !height) return;
-  canvas.width = Math.max(1, Math.round(width*pixel));
-  canvas.height = Math.max(1, Math.round(height*pixel));
-  ctx.setTransform(pixel,0,0,pixel,0,0);
-  const dark=document.body.dataset.theme!=='light';
+/** @param {number} width @param {number} height @returns {import('./renderer.js').RendererViewport} */
+function rendererViewport(width, height) {
+  return {
+    width, height,
+    dpr: Math.min(2,window.devicePixelRatio || 1),
+    dark: document.body.dataset.theme!=='light'
+  };
+}
+
+/**
+ * Canvas backend. This is the exact painter's-algorithm pass from the legacy
+ * renderer: backdrop, ground grid, faces, textures, selection/hover, section
+ * planes, and model grids. The WebGL2 backend will replace this render()
+ * while the contract and overlays stay identical.
+ * @param {QreaseeHit[]} hits
+ * @param {import('./renderer.js').RendererViewport} viewport
+ * @param {import('./renderer.js').RenderOptions} [options]
+ */
+function paintCanvasScene(hits, viewport, options = {}) {
+  const { width, height } = viewport;
+  const dpr = viewport.dpr || 1;
+  canvas.width = Math.max(1, Math.round(width*dpr));
+  canvas.height = Math.max(1, Math.round(height*dpr));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme!=='light';
   const backdrop = ctx.createLinearGradient(0,0,0,height);
   backdrop.addColorStop(0,dark?'#353a3d':'#f2f4f4');
   backdrop.addColorStop(1,dark?'#23272a':'#d4dcdd');
   ctx.fillStyle = backdrop;
   ctx.fillRect(0,0,width,height);
-  drawGrid(width,height);
+  if (options.grid !== false) drawGrid(width,height);
+  const selectedSet = options.selected || state.selected;
+  const hoverKey = options.hoverKey ?? state.hoverKey;
+  const showHidden = options.showHidden ?? state.showHidden;
+  const inside = options.inside ?? state.inside;
+  const pocketFloors=new Map(hits.filter(face=>face.object.opening_id &&
+    face.object.surface_role==='pocket').map(face=>[face.object.opening_id,face.object]));
+  const segmentKey=(a,b)=>{
+    const first=a.map(value=>Math.round(value*10000)/10000);
+    const second=b.map(value=>Math.round(value*10000)/10000);
+    return JSON.stringify([first,second].sort());
+  };
+  const pocketRim=new Set();
+  if (pocketFloors.size) {
+    for (const face of hits) {
+      const object=face.object;
+      const floor=pocketFloors.get(object?.opening_id);
+      if (!floor||object.surface_role!=='side'||face.world.length<2) continue;
+      const origin=object.opening_origin||floor.opening_origin||[floor.x,floor.y,floor.z];
+      const normal=surfaceNormal(floor);
+      const onPlane=point=>Math.abs(dotPoint([point[0]-origin[0],point[1]-origin[1],
+        point[2]-origin[2]],normal))<1e-4;
+      for (let index=0;index<face.world.length;index++) {
+        const next=(index+1)%face.world.length;
+        if (onPlane(face.world[index])&&onPlane(face.world[next]))
+          pocketRim.add(segmentKey(face.world[index],face.world[next]));
+      }
+    }
+  }
+  for (const face of hits) {
+    const selected = selectedSet.has(targetId(face.object));
+    const hovered = !selected && hoverKey &&
+      (hoverKey===face.key || (face.smooth && hoverKey===face.object.id));
+    polygon(face.points);
+    if (face.points.length > 2) {
+      const hiddenFace=showHidden&&face.object.hidden;
+      const grayFace=showHidden&&!face.object.hidden;
+      const outsideContext=Boolean(inside)&&face.object.container?.id!==inside;
+      const glassFace=face.object.material==='glass'&&!hiddenFace&&!grayFace&&
+        !outsideContext&&!face.section;
+      ctx.fillStyle = hiddenFace ? shade('#e8932a',Math.max(.8,face.tone)) :
+        grayFace||outsideContext ? shade('#aeb4ba',face.tone) :
+        shade(face.object.color,face.section ? .9 : face.tone);
+      if (glassFace) {
+        ctx.save();
+        ctx.globalAlpha=.26;
+        ctx.fill();
+        ctx.restore();
+      } else ctx.fill();
+      if (!showHidden&&!outsideContext) drawMaterialTexture(face);
+      if (selected || hovered) {
+        ctx.save();
+        ctx.fillStyle = selected ? selectionPattern : hoverPattern;
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    const hiddenFace=showHidden&&face.object.hidden;
+    ctx.strokeStyle = hiddenFace ? '#e8932a' : face.section ? '#c87936' :
+      showHidden ? '#7f8a94' :
+      selected ? '#c87936' : dark ? '#aeb3b7' : '#4f5150';
+    ctx.lineWidth = hiddenFace ? 1.6 : face.section ? 1.35 : selected ? 1.65 : .8;
+    if (!face.smooth && !face.quiet) {
+      ctx.beginPath();
+      const world=face.world;
+      for (let i=0;i<face.points.length;i++) {
+        if (face.edges && !face.edges[i]) continue;
+        if (face.hiddenEdgeIndices?.has(i)) continue;
+        const next=(i+1)%face.points.length;
+        if (pocketRim.size&&world.length===face.points.length&&
+            pocketRim.has(segmentKey(world[i],world[next]))) continue;
+        const a=face.points[i],b=face.points[next];
+        const hides=face.edgeHides?.[i];
+        if (!hides?.length) {
+          ctx.moveTo(...a.slice(0,2));
+          ctx.lineTo(...b.slice(0,2));
+          continue;
+        }
+        const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+        let cursor=0;
+        for (const range of hides) {
+          const start=Math.max(0,Math.min(1,range[0]));
+          const finish=Math.max(0,Math.min(1,range[1]));
+          if (start-cursor>1e-4) {
+            ctx.moveTo(...at(cursor));
+            ctx.lineTo(...at(start));
+          }
+          cursor=Math.max(cursor,finish);
+        }
+        if (1-cursor>1e-4) {
+          ctx.moveTo(...at(cursor));
+          ctx.lineTo(...at(1));
+        }
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+registerRenderer(createCanvasRenderer(paintCanvasScene));
+registerRenderer(createWebGL2Renderer());
+
+function draw() {
+  frame = 0;
+  if (state.layout) return;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  const view = rendererViewport(width,height);
+  const activeRenderer = resolveRenderer();
+  if (activeRenderer.id !== 'canvas') {
+    // The WebGL backend owns the scene layer; clear the 2D canvas so only
+    // overlays (measurement, cursors, guides) remain on top.
+    const dpr = view.dpr || 1;
+    canvas.width = Math.max(1, Math.round(width*dpr));
+    canvas.height = Math.max(1, Math.round(height*dpr));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,width,height);
+  }
   const drag = state.drag;
   const pending = state.drawPending;
   if (state.doc) {
@@ -676,106 +822,28 @@ function draw() {
       state.hits=scene(meshes,objects,stagePoint);
       if(!updates) sceneCache={meshes,objects,key:sceneKey,faces:state.hits};
     }
-    const pocketFloors=new Map(state.hits.filter(face=>face.object.opening_id &&
-      face.object.surface_role==='pocket').map(face=>[face.object.opening_id,face.object]));
-    const segmentKey=(a,b)=>{
-      const first=a.map(value=>Math.round(value*10000)/10000);
-      const second=b.map(value=>Math.round(value*10000)/10000);
-      return JSON.stringify([first,second].sort());
-    };
-    const pocketRim=new Set();
-    if (pocketFloors.size) {
-      for (const face of state.hits) {
-        const object=face.object;
-        const floor=pocketFloors.get(object?.opening_id);
-        if (!floor||object.surface_role!=='side'||face.world.length<2) continue;
-        const origin=object.opening_origin||floor.opening_origin||[floor.x,floor.y,floor.z];
-        const normal=surfaceNormal(floor);
-        const onPlane=point=>Math.abs(dotPoint([point[0]-origin[0],point[1]-origin[1],
-          point[2]-origin[2]],normal))<1e-4;
-        for (let index=0;index<face.world.length;index++) {
-          const next=(index+1)%face.world.length;
-          if (onPlane(face.world[index])&&onPlane(face.world[next]))
-            pocketRim.add(segmentKey(face.world[index],face.world[next]));
-        }
-      }
-    }
-    for (const face of state.hits) {
-      const selected = state.selected.has(targetId(face.object));
-      const hovered = !selected && state.hoverKey &&
-        (state.hoverKey===face.key || (face.smooth && state.hoverKey===face.object.id));
-      polygon(face.points);
-      if (face.points.length > 2) {
-        const hiddenFace=state.showHidden&&face.object.hidden;
-        const grayFace=state.showHidden&&!face.object.hidden;
-        const outsideContext=Boolean(state.inside)&&face.object.container?.id!==state.inside;
-        const glassFace=face.object.material==='glass'&&!hiddenFace&&!grayFace&&
-          !outsideContext&&!face.section;
-        ctx.fillStyle = hiddenFace ? shade('#e8932a',Math.max(.8,face.tone)) :
-          grayFace||outsideContext ? shade('#aeb4ba',face.tone) :
-          shade(face.object.color,face.section ? .9 : face.tone);
-        if (glassFace) {
-          ctx.save();
-          ctx.globalAlpha=.26;
-          ctx.fill();
-          ctx.restore();
-        } else ctx.fill();
-        if (!state.showHidden&&!outsideContext) drawMaterialTexture(face);
-        if (selected || hovered) {
-          ctx.save();
-          ctx.fillStyle = selected ? selectionPattern : hoverPattern;
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      const hiddenFace=state.showHidden&&face.object.hidden;
-      ctx.strokeStyle = hiddenFace ? '#e8932a' : face.section ? '#c87936' :
-        state.showHidden ? '#7f8a94' :
-        selected ? '#c87936' : dark ? '#aeb3b7' : '#4f5150';
-      ctx.lineWidth = hiddenFace ? 1.6 : face.section ? 1.35 : selected ? 1.65 : .8;
-      if (!face.smooth && !face.quiet) {
-        ctx.beginPath();
-        const world=face.world;
-        for (let i=0;i<face.points.length;i++) {
-          if (face.edges && !face.edges[i]) continue;
-          if (face.hiddenEdgeIndices?.has(i)) continue;
-          const next=(i+1)%face.points.length;
-          if (pocketRim.size&&world.length===face.points.length&&
-              pocketRim.has(segmentKey(world[i],world[next]))) continue;
-          const a=face.points[i],b=face.points[next];
-          const hides=face.edgeHides?.[i];
-          if (!hides?.length) {
-            ctx.moveTo(...a.slice(0,2));
-            ctx.lineTo(...b.slice(0,2));
-            continue;
-          }
-          const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-          let cursor=0;
-          for (const range of hides) {
-            const start=Math.max(0,Math.min(1,range[0]));
-            const finish=Math.max(0,Math.min(1,range[1]));
-            if (start-cursor>1e-4) {
-              ctx.moveTo(...at(cursor));
-              ctx.lineTo(...at(start));
-            }
-            cursor=Math.max(cursor,finish);
-          }
-          if (1-cursor>1e-4) {
-            ctx.moveTo(...at(cursor));
-            ctx.lineTo(...at(1));
-          }
-        }
-        ctx.stroke();
-      }
-    }
-    if (state.tool==='offset'&&state.offsetHover?.edge) {
+    renderScene(state.hits, view, {
+      selected: state.selected,
+      hoverKey: state.hoverKey,
+      showHidden: state.showHidden,
+      inside: state.inside,
+      guides: true,
+      grid: true,
+      dark: view.dark
+    });
+  } else {
+    state.hits = [];
+    renderScene(state.hits, view, { guides: false, grid: true, dark: view.dark });
+  }
+  if (state.doc) {
+    if (state.tool==='offset' && state.offsetHover?.edge) {
       const [a,b]=state.offsetHover.edge;
       strokeLine(a,b,'#3a444e',5);
       strokeLine(a,b,'#ffffff',2.5);
     }
     drawSectionPlanes();
     drawModelGrids();
-  } else state.hits = [];
+  }
   if (state.drag?.tool==='erase' && state.drag.seen?.size) {
     for (const face of state.hits) {
       if (face.object.shape!=='line' || !state.drag.seen.has(face.object.id)) continue;
@@ -2636,6 +2704,17 @@ window.addEventListener('keydown',event=>{
     return;
   }
   if (dialog || typing) return;
+  if (event.key==='Enter') {
+    const pending=state.drawPending || state.linePending || state.rotatePending ||
+      state.offsetPending || (state.drag && ['pull','scale'].includes(state.drag.tool));
+    if (pending) {
+      event.preventDefault();
+      const input=$('#line-length');
+      input.focus({preventScroll:true});
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      return;
+    }
+  }
   const key=event.key.toUpperCase();
   const buttonFocus=['BUTTON','SUMMARY'].includes(target.tagName);
   if (state.movePending && (event.key==='ArrowUp' || event.key==='ArrowDown')) {
@@ -2717,5 +2796,5 @@ export {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,
   previewMesh, contains, pointer, pickFace, pointToPolygonEdge, infer, drawingPoint,
   drawingCandidate, shapePreview, scaleSources, applyScaleTypedFactor, commitScaleDrag,
-  pullChange, addArc, lineObject, offsetOutline
+  pullChange, addArc, lineObject, offsetOutline, gridSegments
 };

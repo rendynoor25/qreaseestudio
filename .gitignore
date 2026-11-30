@@ -12,3 +12,8 @@
 !.env.example
 /qreasee-studio.exe
 /supabase/.temp/
+/web/studio.js
+/web/benchmark.js
+/web/line-geometry.js
+/web/cad-export.js
+/web/skp-import.js
