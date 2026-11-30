@@ -2187,7 +2187,8 @@
         try {
           refresh(first);
         } finally {
-          redraw();
+          if (typeof forceDraw === "function") forceDraw();
+          else redraw();
         }
         if (first || oldTitle !== state.doc.sheet.title) rememberProject();
         scheduleThumbnailCapture(2100);
@@ -2321,7 +2322,8 @@
       try {
         refresh(true);
       } finally {
-        redraw();
+        if (typeof forceDraw === "function") forceDraw();
+        else redraw();
       }
       if (window.__lastEditSummary)
         window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
@@ -7570,6 +7572,11 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
   function redraw() {
     if (!frame) frame = requestAnimationFrame(draw);
   }
+  function forceDraw() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    draw();
+  }
   function polygon(points) {
     ctx.beginPath();
     points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
@@ -10583,6 +10590,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     lineObject,
     offsetOutline,
     gridSegments: gridSegments2,
+    forceDraw,
     // Public renderer contract. 5A.2 registers `webgl2` here; Canvas remains the
     // default until the WebGL2 pass matches texture, selection, and section.
     qreaseeRenderer: {
