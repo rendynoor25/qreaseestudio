@@ -1296,26 +1296,61 @@ async function openRoom(createBlank) {
   }
 }
 
+function applyChanges(update) {
+  if (!update) return false;
+  if (update.delta) {
+    if (!state.doc || update.revision < state.doc.revision) return false;
+    const remove=new Set(update.objects?.remove||[]);
+    const putObjects=new Map((update.objects?.put||[]).map(object=>[object.id,object]));
+    const putMeshes=new Map((update.meshes?.put||[]).map(item=>[item.id,item.mesh]));
+    const putPlans=new Map((update.plans?.put||[]).map(item=>[item.id,item.plan]));
+    const objects=[],meshes=[],plans=[];
+    state.doc.objects.forEach((object,index)=>{
+      if (remove.has(object.id)) return;
+      const changed=putObjects.has(object.id);
+      objects.push(changed?putObjects.get(object.id):object);
+      meshes.push(changed?putMeshes.get(object.id):state.meshes[index]);
+      plans.push(changed?putPlans.get(object.id):state.plans[index]);
+    });
+    const existing=new Set(state.doc.objects.map(object=>object.id));
+    for (const object of update.objects?.put||[]) {
+      if (existing.has(object.id)) continue;
+      objects.push(object);
+      meshes.push(putMeshes.get(object.id)||previewMesh(object));
+      plans.push(putPlans.get(object.id)||previewMesh(object));
+    }
+    state.doc={...state.doc,...(update.meta||{}),revision:update.revision,objects};
+    state.meshes=meshes;
+    state.plans=plans;
+    return true;
+  }
+  if (!update.document) return false;
+  if (state.doc && update.document.revision < state.doc.revision) return false;
+  state.doc=update.document;
+  state.meshes=update.meshes||[];
+  state.plans=update.plans||[];
+  return true;
+}
+
 function accept(data) {
   if (typeof data.can_manage === 'boolean') state.canManageShare=data.can_manage;
   if (typeof data.role === 'string') state.shareRole=data.role;
   const update = data.changes;
-  if (update && (!state.doc || update.document.revision >= state.doc.revision)) {
+  if (update) {
     const first = !state.doc;
     const oldTitle=state.doc?.sheet.title;
-    state.doc = update.document;
-    if (typeof data.role !== 'string') state.shareRole=state.doc.share?.role || 'edit';
-    state.meshes = update.meshes;
-    state.plans = update.plans;
-    if (first) {
-      const initial = state.doc.objects.find(object => object.name === 'Atap utama');
-      if (initial) state.selected.add(targetId(initial));
-      fit();
-      showStatus('Ruang model siap.');
+    if (applyChanges(update)) {
+      if (typeof data.role !== 'string') state.shareRole=state.doc.share?.role || 'edit';
+      if (first) {
+        const initial = state.doc.objects.find(object => object.name === 'Atap utama');
+        if (initial) state.selected.add(targetId(initial));
+        fit();
+        showStatus('Ruang model siap.');
+      }
+      refresh(first);
+      if (first || oldTitle!==state.doc.sheet.title) rememberProject();
+      scheduleThumbnailCapture(2100);
     }
-    refresh(first);
-    if (first || oldTitle!==state.doc.sheet.title) rememberProject();
-    scheduleThumbnailCapture(2100);
   }
   const avatars = $('#avatars');
   const allPeers = [...(data.peers || [])].sort((a,b) => Number(b.id === state.client) - Number(a.id === state.client));

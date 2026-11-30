@@ -156,10 +156,28 @@ type QreaseeEdit = QreaseeObjectEdit | QreaseeBatchEdit | QreaseeSheetEdit |
   QreaseeCommentEdit | QreaseeShareEdit | QreaseeSectionEdit;
 
 interface QreaseeChangeSet {
+  delta?: false;
   document: QreaseeDocument;
   meshes: QreaseeMesh[];
   plans: QreaseeMesh[];
 }
+
+interface QreaseeDeltaChangeSet {
+  delta: true;
+  revision: number;
+  meta: {
+    sheet: QreaseeSheet;
+    comments?: QreaseeComment[];
+    sections?: QreaseeSectionPlane[];
+    share?: QreaseeShare;
+    faces_initialized?: boolean;
+  };
+  objects: { put: QreaseeObject[]; remove: string[] };
+  meshes: { put: { id: string; mesh: QreaseeMesh }[]; remove: string[] };
+  plans: { put: { id: string; plan: QreaseeMesh }[]; remove: string[] };
+}
+
+type QreaseeChanges = QreaseeChangeSet | QreaseeDeltaChangeSet;
 
 interface QreaseeLinePreview {
   a: QreaseePoint;
@@ -186,7 +204,7 @@ interface QreaseeFaceChanges {
 }
 
 interface QreaseeResponse {
-  changes?: QreaseeChangeSet | null;
+  changes?: QreaseeChanges | null;
   peers?: QreaseePeer[];
   online_count?: number;
   error?: string | null;

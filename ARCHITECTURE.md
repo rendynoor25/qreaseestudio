@@ -15,6 +15,15 @@
 - Jalankan `npm run verify` sebelum push. Perintah ini memeriksa tipe browser, kesesuaian hasil build, kasus geometri, dan tes Rust. GitHub Actions menjalankan pemeriksaan yang sama pada push dan pull request.
 - Tes Supabase di `scripts/test-cloud.cjs` membuat data sungguhan di proyek yang dikonfigurasi. Jalankan terpisah saat mengubah protokol kolaborasi; jangan masukkan ke pemeriksaan lokal atau CI biasa.
 
+## Sinkronisasi perubahan
+
+Server Rust mengirim dua bentuk `changes`:
+
+- **Snapshot penuh** `{ document, meshes, plans }` untuk muat pertama, klien yang tertinggal lebih dari satu revisi, atau setelah konflik.
+- **Delta** `{ delta: true, revision, meta, objects: {put,remove}, meshes: {put,remove}, plans: {put,remove} }` bila klien berada dalam beberapa revisi terakhir yang masih disimpan server. Server menyimpan empat dokumen revisi sebelumnya per room; respons edit dan polling yang tidak terlalu tertinggal memakai jalur ini sehingga klien tidak menerima ulang seluruh model.
+- Klien `applyChanges()` menggabungkan delta berdasarkan id, mempertahankan urutan objek, menghapus id yang hilang, menambahkan objek baru, dan menjaga array `meshes`/`plans` tetap sejajar dengan `objects`.
+- Mode Supabase masih mengirim snapshot penuh; klien menerima kedua bentuk. Jika ingin menghemat bandwidth cloud, RPC perlu menyediakan delta dengan kontrak yang sama.
+
 ## Menelusuri bug
 
 | Gejala | Mulai dari |

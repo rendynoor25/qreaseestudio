@@ -5,7 +5,7 @@ use model::{apply, demo, Document, Edit, Object, Point};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     env, fs,
     io::{self, BufRead, BufReader, Read, Write},
     net::{IpAddr, TcpListener, TcpStream},
@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 const MAX_BODY: usize = 262_144;
 const CONNECTION_LIMIT: usize = 64;
+const DELTA_HISTORY: usize = 4;
 const HTML: &str = include_str!("../web/index.html");
 const CSS: &str = include_str!("../web/studio.css");
 const JS: &str = include_str!("../web/studio.js");
@@ -34,6 +35,7 @@ const OG_IMAGE: &[u8] = include_bytes!("../web/og-image.png");
 
 struct Room {
     document: Document,
+    history: VecDeque<Document>,
     peers: HashMap<Uuid, Peer>,
 }
 
@@ -322,6 +324,71 @@ fn serve(mut stream: TcpStream, studio: &Studio) -> io::Result<()> {
     }
 }
 
+fn full_changes(document: &Document) -> Value {
+    json!({
+        "document": document,
+        "meshes": document.objects.iter().map(Object::mesh).collect::<Vec<_>>(),
+        "plans": document.objects.iter()
+            .map(|object| object.plan(document.sheet.cut_height))
+            .collect::<Vec<_>>()
+    })
+}
+
+/// Send only the objects, meshes, and plans that changed since `previous`.
+/// The client keeps its existing object order, replaces changed entries in
+/// place, removes deleted ids, and appends new objects.
+fn document_delta(previous: &Document, current: &Document) -> Value {
+    let previous_by_id: HashMap<&str, &Object> = previous
+        .objects
+        .iter()
+        .map(|object| (object.id.as_str(), object))
+        .collect();
+    let current_by_id: HashMap<&str, &Object> = current
+        .objects
+        .iter()
+        .map(|object| (object.id.as_str(), object))
+        .collect();
+    let remove: Vec<String> = previous
+        .objects
+        .iter()
+        .filter(|object| !current_by_id.contains_key(object.id.as_str()))
+        .map(|object| object.id.clone())
+        .collect();
+    let put: Vec<&Object> = current
+        .objects
+        .iter()
+        .filter(|object| {
+            previous_by_id
+                .get(object.id.as_str())
+                .is_none_or(|before| *before != *object)
+        })
+        .collect();
+    let meshes: Vec<Value> = put
+        .iter()
+        .map(|object| json!({ "id": object.id, "mesh": object.mesh() }))
+        .collect();
+    let plans: Vec<Value> = put
+        .iter()
+        .map(|object| {
+            json!({ "id": object.id, "plan": object.plan(current.sheet.cut_height) })
+        })
+        .collect();
+    json!({
+        "delta": true,
+        "revision": current.revision,
+        "meta": {
+            "sheet": current.sheet,
+            "comments": current.comments,
+            "sections": current.sections,
+            "share": current.share,
+            "faces_initialized": current.faces_initialized
+        },
+        "objects": { "put": put, "remove": &remove },
+        "meshes": { "put": meshes, "remove": &remove },
+        "plans": { "put": plans, "remove": &remove }
+    })
+}
+
 impl Studio {
     fn allow(&self, address: IpAddr) -> bool {
         const WINDOW: Duration = Duration::from_secs(10);
@@ -358,6 +425,7 @@ impl Studio {
                 }
                 entry.insert(Arc::new(Mutex::new(Room {
                     document,
+                    history: VecDeque::new(),
                     peers: HashMap::new(),
                 })));
             }
@@ -417,7 +485,11 @@ impl Studio {
                 match apply(&mut next, edit) {
                     Ok(faces) => {
                         if save(&self.directory, id, &next).is_ok() {
-                            room.document = next;
+                            let previous = std::mem::replace(&mut room.document, next);
+                            room.history.push_back(previous);
+                            while room.history.len() > DELTA_HISTORY {
+                                room.history.pop_front();
+                            }
                             topology = Some(faces);
                         } else {
                             status = "500 Internal Server Error";
@@ -438,13 +510,17 @@ impl Studio {
         let peers: Vec<_> = room.peers.iter().map(|(client, peer)| {
             json!({ "id": client.to_string(), "name": peer.name, "cursor": peer.cursor })
         }).collect();
-        let changes = (request.revision != Some(room.document.revision)).then(|| {
-            json!({
-                "document": room.document,
-                "meshes": room.document.objects.iter().map(Object::mesh).collect::<Vec<_>>(),
-                "plans": room.document.objects.iter().map(|object| object.plan(room.document.sheet.cut_height)).collect::<Vec<_>>()
-            })
-        });
+        let changes = if request.revision == Some(room.document.revision) {
+            None
+        } else if let Some(base) = room
+            .history
+            .iter()
+            .find(|document| request.revision == Some(document.revision))
+        {
+            Some(document_delta(base, &room.document))
+        } else {
+            Some(full_changes(&room.document))
+        };
         Ok((
             status,
             json!({ "changes": changes, "peers": peers, "error": error,
@@ -523,4 +599,46 @@ fn respond(
         body.len(),
     )?;
     stream.write_all(body)
+}
+
+#[cfg(test)]
+mod delta_tests {
+    use super::*;
+
+    #[test]
+    fn delta_contains_only_changed_objects() {
+        let mut before = demo();
+        before.revision = 3;
+        let mut after = before.clone();
+        let removed = after.objects.remove(0);
+        let mut changed = after.objects[0].clone();
+        changed.color = "#123456".into();
+        after.objects[0] = changed.clone();
+        let mut added = after.objects[1].clone();
+        added.id = Uuid::new_v4().to_string();
+        added.name = "Delta tambahan".into();
+        after.objects.push(added.clone());
+        after.revision = 4;
+        let delta = document_delta(&before, &after);
+        assert_eq!(delta["delta"], true);
+        assert_eq!(delta["revision"], 4);
+        let removes: Vec<&str> = delta["objects"]["remove"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap())
+            .collect();
+        assert!(removes.contains(&removed.id.as_str()));
+        let puts: Vec<&str> = delta["objects"]["put"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value["id"].as_str().unwrap())
+            .collect();
+        assert!(puts.contains(&changed.id.as_str()));
+        assert!(puts.contains(&added.id.as_str()));
+        assert_eq!(puts.len(), 2);
+        assert_eq!(delta["meshes"]["put"].as_array().unwrap().len(), 2);
+        assert_eq!(delta["plans"]["put"].as_array().unwrap().len(), 2);
+    }
 }
