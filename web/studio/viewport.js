@@ -1967,7 +1967,8 @@ canvas.addEventListener('wheel',event=>{
 canvas.addEventListener('pointerdown',event=>{
   if (state.drag || event.button > 2) return;
   const start=pointer(event);
-  const tool=event.button === 1 ? (event.shiftKey?'pan':'orbit') : event.button === 2 ? 'pan' : state.tool;
+  const tool=event.button === 1 ? (event.shiftKey?'pan':'orbit') : event.button === 2 ? 'pan'
+    : event.altKey ? 'orbit' : state.tool;
   if (!canEditModel() && !['select','orbit','pan','measure'].includes(tool)) {
     showStatus('Akses ini tidak dapat mengubah model.');return;
   }

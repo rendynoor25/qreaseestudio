@@ -70,13 +70,13 @@ const tools = {
   circle: ['Lingkaran', 'C', 'Klik pusat, ketik radius, lalu klik arah'],
   pull: ['Push/Pull', 'P', 'Klik bidang, ketik jarak, lalu klik arah atas atau bawah'],
   move: ['Pindah', 'M', 'Pilih objek, klik titik awal, lalu klik titik tujuan; snap 3D dan sumbu Z dengan panah Atas/Bawah'],
-  rotate: ['Rotate', '', 'Klik pusat rotasi, lalu tentukan sudut; ketik angka lalu Enter untuk presisi'],
+  rotate: ['Putar objek', '', 'Putar objek: klik pusat rotasi, lalu tentukan sudut; untuk memutar kamera tekan O (Orbit)'],
   scale: ['Skala', 'S', 'Tarik pegangan kotak skala; Ctrl = tentang pusat, Shift = seragam; ketik faktor lalu Enter'],
   erase: ['Penghapus', 'E', 'Klik objek untuk menghapus; Ctrl+Z untuk mengurungkan'],
   measure: ['Ukur', 'T', 'Klik titik awal, lalu gerakkan kursor untuk membaca jarak sampai titik akhir'],
   section: ['Bidang potong', 'X', 'Klik bidang untuk menempatkan potongan; geser sepanjang normal lalu klik lagi'],
   bucket: ['Material', 'B', 'Pilih material pada palet, lalu klik objek atau Group untuk menerapkannya'],
-  orbit: ['Orbit', 'O', 'Tarik untuk memutar kamera'],
+  orbit: ['Putar kamera', 'O', 'Tarik untuk memutar kamera'],
   pan: ['Geser kamera', '', 'Tarik untuk menggeser kamera']
 };
 
