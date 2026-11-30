@@ -10583,6 +10583,17 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     if (camera.perspective) camera.scale = focalPixels() / camera.distance;
     forceDraw();
   });
+  var lastCanvasSize = "";
+  function watchCanvasSize() {
+    const size = canvas.clientWidth + "x" + canvas.clientHeight;
+    if (size !== lastCanvasSize) {
+      lastCanvasSize = size;
+      if (camera.perspective) camera.scale = focalPixels() / camera.distance;
+      forceDraw();
+    }
+    requestAnimationFrame(watchCanvasSize);
+  }
+  requestAnimationFrame(watchCanvasSize);
 
   // web/studio/viewport-entry.js
   Object.assign(window, {
