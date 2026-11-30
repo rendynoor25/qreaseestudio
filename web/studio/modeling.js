@@ -1584,4 +1584,15 @@ function cameraAxes() {
   return camera.axes;
 }
 
+export {
+  renderTree, selectModelGrid, updateGrid, renameGrid, removeGrid, select, selectBox,
+  selectConnected, toggleHideTarget, toggleHideSelection, removeObject, moveSources,
+  movePreview, moveBaseZ, moveSupportZ, eraseLinesAt, eraseLinesAlong, eraseLineTargets,
+  moveDestination, updateRotatePreview, commitRotate, applyRotateValue, offsetHostAt,
+  offsetNormal, updateOffsetPreview, commitOffset, applyOffsetValue, addObject, addLineObject,
+  surfaceNormal, surfaceCenter, dotPoint, offsetPoint, shiftSurface, placePlanarFace,
+  insertRectangle, pullPreview, commitPull, pushThroughOpening, enterContainer, exitContainer,
+  createContainer, download, basis, cameraAxes
+};
+
 /** @param {number[][]} points @returns {{min: QreaseePoint, max: QreaseePoint}} */
