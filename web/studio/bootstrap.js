@@ -1245,9 +1245,10 @@ function applyChanges(update) {
     state.doc.objects.forEach((object,index)=>{
       if (remove.has(object.id)) return;
       const changed=putObjects.has(object.id);
-      objects.push(changed?putObjects.get(object.id):object);
-      meshes.push(changed?putMeshes.get(object.id):state.meshes[index]);
-      plans.push(changed?putPlans.get(object.id):state.plans[index]);
+      const next=changed?(putObjects.get(object.id)||object):object;
+      objects.push(next);
+      meshes.push((changed && putMeshes.get(object.id)) || state.meshes[index] || previewMesh(next));
+      plans.push((changed && putPlans.get(object.id)) || state.plans[index] || previewMesh(next));
     });
     const existing=new Set(state.doc.objects.map(object=>object.id));
     for (const object of update.objects?.put||[]) {

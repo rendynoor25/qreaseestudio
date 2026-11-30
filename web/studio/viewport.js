@@ -175,7 +175,7 @@ function scene(meshes, objects, projection) {
   const sections=projection===stagePoint?activeSections():[];
   const clip=projection===stagePoint && camera.perspective;
   meshes.forEach((mesh,index) => {
-    if (!mesh.vertices.length) return;
+    if (!mesh || !mesh.vertices || !mesh.vertices.length) return;
     const object = objects[index];
     if (object.hidden && !state.showHidden) return;
     const projected = mesh.vertices.map(projection);
