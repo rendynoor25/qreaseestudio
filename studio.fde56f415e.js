@@ -28670,9 +28670,6 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
     if (!Number.isFinite(t2) || camera.perspective && t2 < 0) return [...a];
     return origin.map((value, i) => value + t2 * ray[i]);
   }
-  function orbitCenter() {
-    return [...camera.center];
-  }
   function pointOnVerticalPlane(point, origin, horizontalNormal) {
     const [right, down, depth] = cameraAxes();
     const u = (point[0] - canvas.clientWidth / 2 - camera.x) / camera.scale;
@@ -29519,7 +29516,7 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
     }
     if (tool === "orbit" || tool === "pan") {
       const axes = cameraAxes().map((axis) => [...axis]);
-      const pivot = tool === "orbit" ? orbitCenter() : null;
+      const pivot = tool === "orbit" ? orbitPivot(start) : null;
       const relative = pivot?.map((value, i) => value - camera.center[i]);
       const coordinates = relative?.length ? axes.map((axis) => axis.reduce((sum, value, i) => sum + value * relative[i], 0)) : null;
       state.drag = { tool, start, camera: { ...camera }, axes, pivot, coordinates };
@@ -30039,7 +30036,7 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
       return;
     }
     if (drag.tool === "orbit") {
-      const speed = 2 * Math.PI / Math.max(900, canvas.clientHeight);
+      const speed = 2 * Math.PI / Math.max(480, canvas.clientHeight);
       camera.yaw = drag.camera.yaw - dx * speed;
       camera.pitch = clamp(drag.camera.pitch + dy * speed, -1.42, 1.42);
       camera.axes = null;
