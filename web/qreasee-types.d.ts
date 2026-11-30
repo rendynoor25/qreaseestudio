@@ -45,6 +45,12 @@ declare function measurement(tool?: string): QreaseeMeasurement | null;
 declare function measurementError(): void;
 declare function updateLineLength(): void;
 declare function setDisplayUnit(unit: string): string;
+// Single mutable context exposed by the bundled state module.
+declare const state: QreaseeState;
+declare const camera: QreaseeCamera;
+declare const identity: () => string;
+declare const editorContext: import('./studio/editor-context').EditorContext;
+declare const layoutRuntime: import('./studio/editor-context').LayoutRuntime;
 
 interface QreaseeObjectEdit {
   type: 'object';

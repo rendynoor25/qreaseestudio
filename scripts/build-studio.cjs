@@ -16,7 +16,7 @@ const bundle = name => esbuild.buildSync({
 // i18n and comments are ES modules. The rest of the editor is still a shared
 // legacy scope; each bundle assigns its public API to window before the next
 // source executes. Migrate one subsystem at a time.
-const output = (bundle('units-entry.js') + bundle('i18n-entry.js') + read('bootstrap.js') +
+const output = (bundle('state-entry.js') + bundle('units-entry.js') + bundle('i18n-entry.js') + read('bootstrap.js') +
   bundle('comments-entry.js') +
   ['modeling.js', 'viewport.js', 'layout.js'].map(read).join(''))
   .replaceAll("import('../cad-export.js')", "import('./cad-export.js')")
