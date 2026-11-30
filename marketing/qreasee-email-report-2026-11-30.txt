@@ -1,0 +1,53 @@
+Halo Rendy,
+
+Laporan update Qreasee per 30 November 2026.
+
+RINGKASAN
+- Renderer WebGL2 dengan z-buffer, edge, selection, glass, section, dan pola material prosedural sudah berjalan di balik feature flag. Canvas tetap default produksi.
+- Benchmark headless (AMD Radeon integrated, 1280x720): 10.000 face turun dari ~58 ms (Canvas) menjadi ~11 ms (WebGL2); 20.000 face ~80 ms menjadi ~17 ms.
+- Bundel hasil generate tidak lagi di-commit. build.rs + build:web membuatnya; build:demo menyajikan studio.<hash>.js/css.
+- Batas objek dinaikkan dari 250 ke 2.000 sebagai stopgap. Ini belum cukup untuk rumah sakit/high-rise penuh; penyimpanan per objek dan pagination masih PR berikutnya.
+- Validasi SQL JSONB di-generate dari src/model.rs (supabase/010_generated_validation.sql).
+- ETag, log terstruktur, /metrics, eviction room, dan E2E browser nyata ditambahkan.
+- Landing page memakai wordmark Qreasee; logo studio kembali ke dasbor. Numeric input + Enter sudah diuji untuk rectangle dan circle. URL ruang langsung (#room) diperbaiki.
+
+ARSITEKTUR TERBARU
+- Web-first: Supabase/Postgres + Auth untuk produksi; Rust lokal untuk offline/preview.
+- Kontrak renderer render(hits, viewport, options) di web/studio/renderer.js. Backend Canvas dan WebGL2 memakai hits yang sama; scene() tetap menangani proyeksi, near clipping, dan section clipping.
+- Klien: state, units, i18n, bootstrap, comments, modeling, viewport, layout sebagai ES module; jembatan window masih ada.
+- Sinkronisasi: delta per objek, histori 4 revisi, revision + ETag. Masih polling REST; SSE/WebSocket belum.
+- Operasi: /metrics, log JSON, eviction 128 room, E2E di scripts/test-e2e.cjs.
+
+MASIH RAWAN
+1. Skala data: 2.000 objek masih dokumen JSON tunggal. Untuk rumah sakit/high-rise perlu tabel objek per baris + pagination/streaming.
+2. Topologi masih ganda: topology.rs (server) dan line-geometry.ts (klien). Perlu parity fixture dan satu engine authoritative.
+3. Material gambar unggahan di WebGL2 masih placeholder kotak; atlas UV belum.
+4. Sinkronisasi masih polling; belum SSE/WebSocket dan checkpoint version history.
+5. Jembatan window dan *-globals.d.ts masih ada; perlu pembersihan import langsung.
+6. Layout di-hold sesuai permintaan.
+7. GPU time belum diukur via EXT_disjoint_timer_query_webgl2.
+8. Batas 8 MB body dan 2.000 objek adalah stopgap, bukan arsitektur final.
+
+PR BERIKUTNYA
+1. Skala data: Postgres per objek, pagination, hapus batas 2.000, benchmark 20k+ objek.
+2. SSE/WebSocket + revision/ETag conditional sync.
+3. Atlas material gambar + GPU timer query.
+4. Parity test topologi Rust/JS, pilih satu engine.
+5. Bersihkan jembatan window; E2E visual regression.
+6. Layout: lanjutkan setelah fondasi data/renderer stabil.
+
+VERIFIKASI
+- npm run verify: 20 tes Rust, geometry, cloud delta, contract, generated types/SQL lulus.
+- npm run test:e2e: rectangle 3x2, circle radius 1.5, switch Canvas/WebGL2, undo/redo, /metrics lulus.
+- Benchmark: target/benchmark-*.json.
+- Live: https://qreasee.com/ (studio.7bc223df84.js).
+
+POSTER & CAPTION WHATSAPP
+Poster: https://qreasee.com/qreasee-poster-whatsapp.png
+Caption lengkap: https://qreasee.com/qreasee-caption.md
+
+Caption singkat untuk grup:
+"Halo rekan-rekan, saya mengembangkan Qreasee Studio - ruang desain 3D di browser yang menaruh komentar dan revisi langsung di dalam file. Tanpa instalasi. Komentar menempel pada objek, kolaborasi lewat satu tautan, akses edit/komentar/lihat, model 3D + Push/Pull + material + bidang potong, lembar A3, ekspor DWG, impor SKP. Cocok untuk studi massa, desain konsep, dan presentasi klien. Coba gratis selama early access: https://qreasee.com/ (login Google). Masukan sangat saya tunggu. #Qreasee #Arsitektur #Desain3D #BIM"
+
+Terima kasih,
+OpenCode
