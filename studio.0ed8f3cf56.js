@@ -2274,6 +2274,14 @@
       if (state.epoch === epoch) state.polling = false;
     }
   }
+  function ensureObjectVisible(object) {
+    if (!state.doc || !object?.id) return;
+    if (state.doc.objects.some((item) => item.id === object.id)) return;
+    state.doc = { ...state.doc, objects: [...state.doc.objects, object] };
+    state.meshes = [...state.meshes, previewMesh(object)];
+    state.plans = [...state.plans, previewMesh(object)];
+    sceneCache = null;
+  }
   async function commit(edit2, success) {
     if (!state.doc || state.busy) return false;
     const epoch = state.epoch;
@@ -2311,6 +2319,8 @@
       if (state.epoch !== epoch) return false;
       if (result.code !== 200) rollback?.();
       if (result.code === 200) accept(result.data);
+      if (result.code === 200 && edit2.type === "object" && edit2.after && !edit2.before)
+        ensureObjectVisible(edit2.after);
       if (result.code !== 200) {
         if (result.code === 409) refresh(true);
         showStatus(result.data.error || "Perubahan gagal disimpan.");
