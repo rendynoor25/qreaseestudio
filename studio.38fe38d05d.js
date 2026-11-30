@@ -2183,7 +2183,11 @@
           fit();
           showStatus("Ruang model siap.");
         }
-        refresh(first);
+        try {
+          refresh(first);
+        } finally {
+          redraw();
+        }
         if (first || oldTitle !== state.doc.sheet.title) rememberProject();
         scheduleThumbnailCapture(2100);
       }
@@ -2290,7 +2294,11 @@
       if (success) success(result.data.topology);
       const newFaces = result.data.topology?.added.filter((object) => object.profile?.inferred).length || 0;
       showStatus(newFaces ? newFaces + " bidang baru terbentuk dari garis." : "Perubahan tersimpan.");
-      refresh(true);
+      try {
+        refresh(true);
+      } finally {
+        redraw();
+      }
       return true;
     } catch {
       if (state.epoch === epoch) {
@@ -2303,6 +2311,9 @@
       if (state.epoch === epoch) {
         state.busy = false;
         refreshButtons();
+        setTimeout(() => {
+          if (state.epoch === epoch) sync();
+        }, 0);
       }
     }
   }
@@ -3566,6 +3577,19 @@
       set: binding.set
     });
   }
+  var errors = [];
+  window.qreaseeErrors = errors;
+  window.addEventListener("error", (event) => {
+    errors.push(String(event.message || "unknown error"));
+    if (errors.length > 20) errors.shift();
+    console.error("[qreasee]", event.error || event.message);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason?.message || event.reason || "unhandled rejection";
+    errors.push("promise: " + String(reason));
+    if (errors.length > 20) errors.shift();
+    console.error("[qreasee]", event.reason);
+  });
 })();
 (() => {
   // web/studio/comments.js
