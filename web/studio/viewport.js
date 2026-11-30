@@ -136,6 +136,10 @@ function redraw() {
 // Cancel any pending frame and paint synchronously. Edit commits call this so
 // a lost or throttled requestAnimationFrame can never leave a stale canvas.
 function forceDraw() {
+  // DevTools docking or a window resize can change the canvas between frames.
+  // Recompute the perspective scale before painting so new objects are
+  // projected with the current CSS size, not the previous one.
+  if (camera.perspective) camera.scale = focalPixels() / camera.distance;
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
   draw();
@@ -781,6 +785,9 @@ function draw() {
   if (!width || !height) return;
   const view = rendererViewport(width,height);
   const activeRenderer = resolveRenderer();
+  /** @type {HTMLCanvasElement|null} */
+  const glCanvas = /** @type {HTMLCanvasElement|null} */ (document.getElementById('viewport-gl'));
+  if (glCanvas) glCanvas.style.display = activeRenderer.id === 'canvas' ? 'none' : 'block';
   if (activeRenderer.id !== 'canvas') {
     // The WebGL backend owns the scene layer; clear the 2D canvas so only
     // overlays (measurement, cursors, guides) remain on top.
@@ -2797,8 +2804,12 @@ window.addEventListener('keydown',event=>{
 
 new ResizeObserver(()=>{
   if (camera.perspective) camera.scale=focalPixels()/camera.distance;
-  redraw();
+  forceDraw();
 }).observe(canvas);
+window.addEventListener('resize',()=>{
+  if (camera.perspective) camera.scale=focalPixels()/camera.distance;
+  forceDraw();
+});
 
 export {
   bounds, fit, zoom, stagePoint, redraw, polygon, scene, side, overlap, shade, svg, draw,

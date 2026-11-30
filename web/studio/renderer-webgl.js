@@ -597,6 +597,7 @@ export function createWebGL2Renderer() {
     render(hits, viewport, options = {}) {
       if (!ensure() || !gl) throw new Error('WebGL2 unavailable');
       resize(viewport);
+      if (canvas) canvas.style.display = 'block';
       const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== 'light';
       const key = [
         options.hoverKey || '',
