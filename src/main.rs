@@ -420,7 +420,9 @@ impl Studio {
                         json!({ "error": "Ruang tidak ditemukan." }),
                     ));
                 };
-                if model::initialize_faces(&mut document) {
+                let migrated = model::migrate(&mut document);
+                let initialized = model::initialize_faces(&mut document);
+                if migrated || initialized {
                     save(&self.directory, id, &document)?;
                 }
                 entry.insert(Arc::new(Mutex::new(Room {

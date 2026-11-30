@@ -1,10 +1,9 @@
 // Shared shapes for the browser client. Keep these in sync with src/model.rs,
 // src/main.rs, and the JSON written by the Rust server.
+// Document/Object/Sheet/Mesh types are generated in qreasee-generated.d.ts.
 
-type QreaseePoint = [number, number, number];
 type QreaseePoint2 = [number, number];
 type QreaseeView = 'perspective' | 'iso' | 'plan' | 'front' | 'right';
-type QreaseeShape = 'line' | 'rectangle' | 'circle' | 'polygon' | 'mesh';
 type QreaseeMaterial = 'brick' | 'hebel' | 'timber' | 'zinc' | 'clay_tile' |
   'concrete_tile' | 'glass' | 'grass' | 'sand' | 'asphalt' | 'metal' | 'paint' |
   'ceramic_white_40' | 'ceramic_beige_60' | 'ceramic_black_60' |
@@ -13,107 +12,6 @@ type QreaseeTool =
   | 'select' | 'line' | 'arc' | 'offset' | 'rectangle' | 'circle'
   | 'pull' | 'move' | 'rotate' | 'scale' | 'erase' | 'measure'
   | 'section' | 'bucket' | 'orbit' | 'pan';
-
-interface QreaseeMembership {
-  id: string;
-  name: string;
-  definition: string | null;
-  slot: string | null;
-}
-
-interface QreaseeProfile {
-  points: QreaseePoint2[];
-  inferred: boolean;
-}
-
-interface QreaseeObject {
-  id: string;
-  name: string;
-  shape: QreaseeShape;
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  depth: number;
-  height: number;
-  rotation: number;
-  color: string;
-  material?: QreaseeMaterial | null;
-  material_scale?: number | null;
-  hidden?: boolean;
-  container?: QreaseeMembership | null;
-  profile?: QreaseeProfile | null;
-  geometry?: {vertices:QreaseePoint[]; faces:[number,number,number][]} | null;
-  wall_axis?: QreaseePoint2 | null;
-  plane_u?: QreaseePoint | null;
-  plane_v?: QreaseePoint | null;
-  solid_id?: string | null;
-  surface_role?: 'top' | 'bottom' | 'side' | 'edge' | 'pocket' | null;
-  opening_id?: string | null;
-  opening_origin?: QreaseePoint | null;
-  hide_edges?: boolean;
-  soft_edges?: boolean;
-}
-
-interface QreaseeSheet {
-  title: string;
-  number: string;
-  scale: number;
-  notes: string;
-  cut_height: number;
-  room_title?: string;
-  drawn_by?: string;
-  checked_by?: string;
-  issue_date?: string;
-  layout?: {
-    views: Array<{id:string; mode:'plan'|'front'|'right'|'iso'; x:number; y:number; w:number; h:number; title:string; scale?:number; grid?:boolean}>;
-    texts: Array<{id:string; x:number; y:number; text:string; size:number; viewId?:string}>;
-    gridLines?: Array<{id:string; viewId:string; a:QreaseePoint2; b:QreaseePoint2; name:string; worldA?:QreaseePoint2; worldB?:QreaseePoint2; hidden?:boolean}>;
-    dimensions: Array<{id:string; viewId:string; a:QreaseePoint2; b:QreaseePoint2; gridA?:string; gridB?:string}>;
-  };
-}
-
-interface QreaseeComment {
-  id: string;
-  target: string;
-  author: string;
-  text: string;
-  created_at: number;
-  mentions?: string[];
-  parent?: string;
-  resolved?: boolean;
-}
-
-interface QreaseeSectionPlane {
-  id: string;
-  name: string;
-  symbol: string;
-  origin: QreaseePoint;
-  normal: QreaseePoint;
-  enabled?: boolean;
-  hidden?: boolean;
-}
-
-interface QreaseeShare {
-  role: 'edit' | 'comment' | 'view';
-}
-
-interface QreaseeDocument {
-  revision: number;
-  objects: QreaseeObject[];
-  sheet: QreaseeSheet;
-  comments?: QreaseeComment[];
-  sections?: QreaseeSectionPlane[];
-  share?: QreaseeShare;
-  faces_initialized?: boolean;
-}
-
-interface QreaseeMesh {
-  vertices: QreaseePoint[];
-  faces: number[][];
-  cut: boolean;
-  cap?: [number, number, number][] | null;
-}
 
 interface QreaseeObjectEdit {
   type: 'object';

@@ -2,14 +2,16 @@
 
 ## Alur data
 
-1. `src/main.rs` menerima operasi dan mengirim revisi ruang. `src/model.rs` memvalidasi dokumen dan membangun mesh. `src/topology.rs` membagi garis yang berpotongan dan membentuk bidang.
+1. `src/main.rs` menerima operasi dan mengirim revisi ruang. `src/model.rs` memvalidasi dokumen, memigrasikan format lama, dan membangun mesh. `src/topology.rs` membagi garis yang berpotongan dan membentuk bidang.
 2. `web/studio/bootstrap.js` membuat `editorContext` dengan kontrak TypeScript di `web/studio/editor-context.ts`. Context ini memiliki state dokumen, kamera, dan state interaksi Layout. `comments.js` berisi komentar dan bidang potong, `modeling.js` berisi seleksi serta operasi model, `viewport.js` menangani kamera, gambar kanvas, dan input alat, sedangkan `layout.js` menangani lembar. Kelimanya disusun berurutan menjadi `web/studio.js` untuk server Rust. Fungsi lintas fitur masih berbagi lingkup editor; jangan menambah global mutable baru di luar context.
 3. `web/line-geometry.ts` berisi geometri garis dan bidang di browser. `web/cad-export.ts` dan `web/skp-import.ts` menangani batas format CAD. Ketiganya adalah sumber; berkas `.js` senama adalah hasil build yang disimpan agar server Rust dan demo statis bisa memuatnya langsung.
-4. `demo/cloud.js` dan `demo/auth-entry.js` menghubungkan editor statis ke Supabase. `demo/demo.js` menyediakan mode contoh lokal. `scripts/build-demo.cjs` menyusun berkas distribusi dari sumber web dan demo.
+4. `web/qreasee-generated.d.ts` adalah hasil generate tipe dokumen dari `src/model.rs`. Jangan menyuntingnya; ubah struct Rust lalu jalankan `npm run build:types`. `web/qreasee-types.d.ts` hanya menyimpan tipe khusus browser.
+5. `demo/cloud.js` dan `demo/auth-entry.js` menghubungkan editor statis ke Supabase. `demo/demo.js` menyediakan mode contoh lokal. `scripts/build-demo.cjs` menyusun berkas distribusi dari sumber web dan demo.
 
 ## Kontrak perubahan
 
-- Ubah tipe dokumen di `src/model.rs` dan `web/qreasee-types.d.ts` bersama. Pertahankan pembacaan dokumen lama dengan nilai default pada field baru. `npm run check:contract` membandingkan nama field `Document`/`Object` di Rust dan TypeScript dan gagal bila salah satu sisi tertinggal.
+- Ubah tipe dokumen di `src/model.rs`, lalu jalankan `npm run build:types` untuk memperbarui `web/qreasee-generated.d.ts`. `npm run check:contract` membandingkan nama field Rust dengan hasil generate; `npm run check:types` gagal bila hasil generate tertinggal.
+- Format dokumen memiliki `schema_version`. Versi saat ini ada di `CURRENT_SCHEMA_VERSION` (`src/model.rs`). Dokumen lama tanpa field ini dibaca sebagai versi 1, dimigrasikan saat room pertama dimuat, revisi dinaikkan, dan hasilnya disimpan. Tambahkan migrasi baru dengan guard versi sumber; jangan mengubah arti field lama secara diam-diam.
 - Ubah `web/line-geometry.ts`, `web/cad-export.ts`, atau `web/skp-import.ts`, lalu jalankan `npm run build:line` atau `npm run build:cad` dan commit hasil `.js` yang berubah. `npm run check:generated` membandingkan hasil build tanpa menulis berkas.
 - Ubah editor pada salah satu berkas `web/studio/*.js`, jalankan `npm run build:studio`, dan commit `web/studio.js` yang dihasilkan. Jangan sunting `web/studio.js` langsung.
 - Jalankan `npm run verify` sebelum push. Perintah ini memeriksa tipe browser, kesesuaian hasil build, kasus geometri, dan tes Rust. GitHub Actions menjalankan pemeriksaan yang sama pada push dan pull request.

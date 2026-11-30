@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const rust = fs.readFileSync(path.join(root, 'src', 'model.rs'), 'utf8');
-const types = fs.readFileSync(path.join(root, 'web', 'qreasee-types.d.ts'), 'utf8');
+const types = fs.readFileSync(path.join(root, 'web', 'qreasee-generated.d.ts'), 'utf8');
 
 function body(source, start) {
   const end = source.indexOf('\n}', start);

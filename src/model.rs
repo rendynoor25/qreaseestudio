@@ -702,6 +702,8 @@ fn default_share_role() -> String {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Document {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u64,
     pub revision: u64,
     pub objects: Vec<Object>,
     pub sheet: Sheet,
@@ -713,6 +715,32 @@ pub struct Document {
     pub share: Share,
     #[serde(default)]
     pub faces_initialized: bool,
+}
+
+/// Current on-disk document format. Bump this whenever a migration is needed.
+pub const CURRENT_SCHEMA_VERSION: u64 = 2;
+
+fn default_schema_version() -> u64 {
+    1
+}
+
+/// Upgrade an older stored document in place. Returns true when anything
+/// changed so the caller can persist the migrated document.
+pub fn migrate(document: &mut Document) -> bool {
+    let started = document.schema_version;
+    if document.schema_version == 0 {
+        document.schema_version = 1;
+    }
+    if document.schema_version < CURRENT_SCHEMA_VERSION {
+        // v2 only records the version; future structural migrations belong
+        // here, guarded by the source version.
+        document.schema_version = CURRENT_SCHEMA_VERSION;
+    }
+    if document.schema_version == started {
+        return false;
+    }
+    document.revision += 1;
+    true
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -1181,6 +1209,7 @@ pub fn demo() -> Document {
         );
     }
     Document {
+        schema_version: CURRENT_SCHEMA_VERSION,
         revision: 0,
         objects,
         sheet: Sheet {
@@ -1686,5 +1715,22 @@ mod tests {
         )
         .unwrap();
         assert!(doc.comments.is_empty(), "deleting a thread removes replies");
+    }
+
+    #[test]
+    fn legacy_documents_are_migrated() {
+        let document = demo();
+        let mut value = serde_json::to_value(&document).unwrap();
+        value.as_object_mut().unwrap().remove("schema_version");
+        value["revision"] = serde_json::json!(7);
+        let mut legacy: Document = serde_json::from_value(value).unwrap();
+        assert_eq!(legacy.schema_version, 1);
+        assert_eq!(legacy.revision, 7);
+        assert!(migrate(&mut legacy));
+        assert_eq!(legacy.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(legacy.revision, 8);
+        assert!(!migrate(&mut legacy));
+        let serialized = serde_json::to_value(&legacy).unwrap();
+        assert_eq!(serialized["schema_version"], CURRENT_SCHEMA_VERSION);
     }
 }

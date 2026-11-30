@@ -3,9 +3,11 @@
   "scripts": {
     "check": "tsc -p tsconfig.json --noEmit",
     "check:contract": "node scripts/check-contract.cjs",
+    "check:types": "node scripts/generate-types.cjs --check",
     "check:generated": "node scripts/build-studio.cjs --check && node scripts/build-line.cjs --check && node scripts/build-cad.cjs --check",
     "build:studio": "node scripts/build-studio.cjs",
-    "verify": "npm run check && npm run check:contract && npm run check:generated && node scripts/test-line-geometry.cjs && cargo test --locked",
+    "build:types": "node scripts/generate-types.cjs",
+    "verify": "npm run check && npm run check:contract && npm run check:types && npm run check:generated && node scripts/test-line-geometry.cjs && cargo test --locked",
     "test:geometry": "node scripts/build-line.cjs && node scripts/test-line-geometry.cjs",
     "build:line": "node scripts/build-line.cjs",
     "build:cad": "node scripts/build-cad.cjs",

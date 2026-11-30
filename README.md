@@ -26,7 +26,7 @@ npm run check
 npm run verify
 ```
 
-Bentuk data bersama berada di [`web/qreasee-types.d.ts`](web/qreasee-types.d.ts) dan perlu diselaraskan dengan `src/model.rs`, `src/main.rs`, serta RPC Supabase. Kontrol keamanan dan pemetaan OWASP Top 10 dijelaskan di [`SECURITY.md`](SECURITY.md). Konfigurasi saat ini memakai `strict: false`; `strictNullChecks` dapat diaktifkan bertahap setelah bagian yang diperiksa sudah memiliki tipe yang lengkap.
+Bentuk data bersama berada di [`web/qreasee-generated.d.ts`](web/qreasee-generated.d.ts), dihasilkan dari struct Rust di `src/model.rs` dengan `npm run build:types`. [`web/qreasee-types.d.ts`](web/qreasee-types.d.ts) hanya berisi tipe khusus browser. `npm run check:types` gagal bila berkas hasil generate tertinggal. Kontrol keamanan dan pemetaan OWASP Top 10 dijelaskan di [`SECURITY.md`](SECURITY.md). Konfigurasi saat ini memakai `strict: false`; `strictNullChecks` dapat diaktifkan bertahap setelah bagian yang diperiksa sudah memiliki tipe yang lengkap.
 
 ## Alur kerja
 
