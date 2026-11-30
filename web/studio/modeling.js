@@ -815,8 +815,8 @@ function explodeRectangle(object) {
     if (line) segments.push(line);
   }
   if (!segments.length) return placePlanarFace(object);
-  const loop = typeof QreaseeLine !== 'undefined' ? QreaseeLine.closedLoop(segments, segments[0]) : null;
-  const geometry = loop && QreaseeLine.polygonFromLoop(loop);
+  const geometry = typeof QreaseeLine !== 'undefined'
+    ? QreaseeLine.polygonFromLoop(points) : null;
   const polygon = geometry && {
     id: identity(), name: 'Bidang dari garis', shape: 'polygon',
     ...geometry, height: 0, rotation: 0, color: object.color
