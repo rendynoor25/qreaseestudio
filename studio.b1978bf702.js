@@ -7362,6 +7362,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
       render(hits, viewport, options = {}) {
         if (!ensure() || !gl) throw new Error("WebGL2 unavailable");
         resize(viewport);
+        if (canvas2) canvas2.style.display = "block";
         const dark = options.dark ?? viewport.dark ?? document.body.dataset.theme !== "light";
         const key = [
           options.hoverKey || "",
@@ -7573,6 +7574,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function forceDraw() {
+    if (camera.perspective) camera.scale = focalPixels() / camera.distance;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     draw();
@@ -8224,6 +8226,11 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     if (!width || !height) return;
     const view = rendererViewport(width, height);
     const activeRenderer = resolveRenderer();
+    const glCanvas = (
+      /** @type {HTMLCanvasElement|null} */
+      document.getElementById("viewport-gl")
+    );
+    if (glCanvas) glCanvas.style.display = activeRenderer.id === "canvas" ? "none" : "block";
     if (activeRenderer.id !== "canvas") {
       const dpr = view.dpr || 1;
       canvas.width = Math.max(1, Math.round(width * dpr));
@@ -10556,8 +10563,12 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
   });
   new ResizeObserver(() => {
     if (camera.perspective) camera.scale = focalPixels() / camera.distance;
-    redraw();
+    forceDraw();
   }).observe(canvas);
+  window.addEventListener("resize", () => {
+    if (camera.perspective) camera.scale = focalPixels() / camera.distance;
+    forceDraw();
+  });
 
   // web/studio/viewport-entry.js
   Object.assign(window, {
