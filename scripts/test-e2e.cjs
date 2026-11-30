@@ -98,6 +98,9 @@ function assert(condition, message) {
     assert(chrome.identityHref === './', 'Studio logo link must point at the dashboard.');
     assert((chrome.wordmark || '').includes('Qreasee'), 'Landing brand must include the Qreasee wordmark.');
     assert(chrome.renderers.includes('canvas'), 'Canvas renderer must be registered.');
+    assert(chrome.renderers.includes('three'), 'Three.js renderer must be registered.');
+    const defaultRenderer = await page.evaluate(() => window.qreaseeRenderer.stats().renderer);
+    assert(defaultRenderer === 'three', 'Three.js must be the default renderer, got ' + defaultRenderer);
 
     // Draw a rectangle with typed dimensions and Enter.
     const geometry = await page.evaluate(() => {
@@ -147,7 +150,7 @@ function assert(condition, message) {
 
     // Renderer switch and fallback.
     const gl = await page.evaluate(async () => {
-      window.qreaseeRenderer.setPreference('webgl2');
+      window.qreaseeRenderer.setPreference('three');
       await new Promise(resolve => setTimeout(resolve, 900));
       const canvasGl = document.querySelector('#viewport-gl');
       return {
@@ -155,7 +158,7 @@ function assert(condition, message) {
         width: canvasGl.width, height: canvasGl.height
       };
     });
-    assert(gl.renderer === 'webgl2', 'WebGL2 preference did not activate, got ' + gl.renderer);
+    assert(gl.renderer === 'three', 'Three.js preference did not activate, got ' + gl.renderer);
     assert(gl.width > 0 && gl.height > 0, 'WebGL2 canvas has no backing size.');
     await page.evaluate(async () => {
       window.qreaseeRenderer.setPreference('canvas');

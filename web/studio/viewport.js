@@ -2,6 +2,7 @@ import {
   createCanvasRenderer, registerRenderer, renderScene, resolveRenderer
 } from './renderer.js';
 import { createWebGL2Renderer } from './renderer-webgl.js';
+import { createThreeRenderer } from './renderer-three.js';
 
 function bounds(points) {
   /** @type {QreaseePoint} */
@@ -791,6 +792,7 @@ function paintCanvasScene(hits, viewport, options = {}) {
 
 registerRenderer(createCanvasRenderer(paintCanvasScene));
 registerRenderer(createWebGL2Renderer());
+registerRenderer(createThreeRenderer());
 
 function draw() {
   frame = 0;

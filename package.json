@@ -23,7 +23,8 @@
     "@supabase/supabase-js": "2.119.2",
     "earcut": "^3.2.4",
     "openskp": "^1.7.0",
-    "polygon-clipping": "^0.15.7"
+    "polygon-clipping": "^0.15.7",
+    "three": "0.169.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

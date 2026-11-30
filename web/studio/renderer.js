@@ -12,9 +12,9 @@
 export const RENDERER_CONTRACT_VERSION = 1;
 export const RENDERER_STORAGE_KEY = 'qreasee-renderer';
 /** @type {ReadonlyArray<RendererMode>} */
-export const RENDERER_MODES = Object.freeze(['canvas', 'webgl2', 'auto']);
+export const RENDERER_MODES = Object.freeze(['canvas', 'webgl2', 'three', 'auto']);
 
-/** @typedef {'canvas'|'webgl2'|'auto'} RendererMode */
+/** @typedef {'canvas'|'webgl2'|'three'|'auto'} RendererMode */
 
 /**
  * @typedef {Object} RendererViewport
@@ -86,7 +86,7 @@ const stats = {
 
 /** @param {unknown} value @returns {value is RendererMode} */
 export function isRendererMode(value) {
-  return value === 'canvas' || value === 'webgl2' || value === 'auto';
+  return value === 'canvas' || value === 'webgl2' || value === 'three' || value === 'auto';
 }
 
 /** @param {string} value */
@@ -115,7 +115,7 @@ export function rendererPreference() {
       requested = localStorage.getItem(RENDERER_STORAGE_KEY);
     } catch { /* Storage can be disabled. */ }
   }
-  cachedPreference = isRendererMode(requested) ? requested : 'canvas';
+  cachedPreference = isRendererMode(requested) ? requested : 'three';
   return cachedPreference;
 }
 
@@ -181,7 +181,7 @@ export function resolveRenderer() {
   if (cachedRenderer && isAvailable(cachedRenderer)) return cachedRenderer;
   const preference = rendererPreference();
   /** @type {string[]} */
-  const order = preference === 'auto' ? ['webgl2', 'canvas'] : [preference, 'canvas'];
+  const order = preference === 'auto' ? ['three', 'webgl2', 'canvas'] : [preference, 'canvas'];
   for (const id of order) {
     const renderer = registry.get(id);
     if (renderer && isAvailable(renderer)) {
