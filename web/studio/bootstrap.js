@@ -1232,6 +1232,9 @@ async function openRoom(createBlank) {
 
 function applyChanges(update) {
   if (!update) return false;
+  // Any applied change invalidates the projected-face cache. Some edits replace
+  // objects in place, so array identity alone is not enough to detect a redraw.
+  sceneCache = null;
   if (update.delta) {
     if (!state.doc || update.revision < state.doc.revision) return false;
     const remove=new Set(update.objects?.remove||[]);
@@ -1379,7 +1382,7 @@ async function commit(edit, success) {
     const result = await exchange(edit);
     if (state.epoch !== epoch) return false;
     if (result.code !== 200) rollback?.();
-    if (result.data.peers) accept(result.data);
+    if (result.code === 200) accept(result.data);
     if (result.code !== 200) {
       if (result.code === 409) refresh(true);
       showStatus(result.data.error || 'Perubahan gagal disimpan.');

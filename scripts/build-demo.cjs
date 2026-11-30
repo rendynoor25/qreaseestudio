@@ -38,6 +38,7 @@ if (auth && !html.includes('id="auth-gate"')) {
   throw new Error('Authenticated demo must include the sign-in gate.');
 }
 fs.writeFileSync(path.join(output, 'index.html'), html);
+fs.writeFileSync(path.join(output, 'CNAME'), 'qreasee.com\n');
 for (const name of ['line-geometry.js', 'cad-export.js', 'skp-import.js', 'qreasee-logo.png', 'qreasee-logo-black.png', 'favicon.ico', 'favicon-32.png', 'favicon-192.png', 'apple-touch-icon.png', 'og-image.png']) {
   fs.copyFileSync(path.join(root, 'web', name), path.join(output, name));
 }
