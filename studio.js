@@ -1,4 +1,80 @@
 (() => {
+  // web/studio/units.js
+  var unitFactors = { m: 1, cm: 100, mm: 1e3 };
+  var displayUnit = "m";
+  try {
+    const saved = localStorage.getItem("qreasee-unit");
+    if (saved && unitFactors[saved]) displayUnit = saved;
+  } catch {
+  }
+  function getDisplayUnit() {
+    return displayUnit;
+  }
+  function setDisplayUnit(next) {
+    if (!unitFactors[next]) return displayUnit;
+    displayUnit = next;
+    /** @type {any} */
+    window.displayUnit = next;
+    try {
+      localStorage.setItem("qreasee-unit", next);
+    } catch {
+    }
+    return displayUnit;
+  }
+  var displayLength = (value) => Number((value * unitFactors[displayUnit]).toFixed(displayUnit === "m" ? 3 : displayUnit === "cm" ? 2 : 1));
+  var lengthLabel = (value) => displayLength(value) + " " + displayUnit;
+  function measurement(tool = state.tool) {
+    const input = (
+      /** @type {HTMLInputElement|null} */
+      document.getElementById("line-length")
+    );
+    const raw = input ? input.value.trim() : "";
+    if (!raw) return null;
+    if (tool === "rotate") {
+      const angle = Number(raw.replace(",", "."));
+      return Number.isFinite(angle) ? { primary: angle } : { invalid: true };
+    }
+    if (tool === "scale") {
+      const factor = Number(raw.replace(",", "."));
+      return Number.isFinite(factor) && factor > 0 ? { primary: factor } : { invalid: true };
+    }
+    const pair = tool === "rectangle" || tool === "arc";
+    const parts = pair ? raw.split(/\s*[xX,;]\s*|\s+/).filter(Boolean) : [raw.replace(",", ".")];
+    const first = Number(parts[0]), second = Number(parts[1]);
+    if (!Number.isFinite(first) || first <= 0 || tool === "rectangle" && (parts.length !== 2 || !Number.isFinite(second) || second <= 0) || tool === "arc" && (parts.length > 2 || parts.length === 2 && (!Number.isFinite(second) || second === 0 || Math.abs(second) > 360)) || !pair && parts.length !== 1) return { invalid: true };
+    return {
+      primary: first / unitFactors[displayUnit],
+      secondary: tool === "rectangle" ? second / unitFactors[displayUnit] : tool === "arc" ? parts.length === 2 ? second : 90 : void 0
+    };
+  }
+  function measurementError() {
+    showStatus(state.tool === "rotate" ? "Masukkan sudut, misalnya 30 atau -45." : state.tool === "rectangle" ? "Masukkan X \xD7 Y, misalnya 2 x 3." : state.tool === "arc" ? "Masukkan radius atau radius, sudut (misalnya 2, 90)." : "Masukkan ukuran positif.");
+  }
+  function updateLineLength() {
+    const pending = state.linePending;
+    if (!pending) return;
+    const distance = pending.b ? Math.hypot(
+      pending.b[0] - pending.a[0],
+      pending.b[1] - pending.a[1],
+      pending.b[2] - pending.a[2]
+    ) : 0;
+    const preview = document.getElementById("measure-preview");
+    if (preview) preview.textContent = distance >= 1e-3 ? "~ " + lengthLabel(distance) : "";
+  }
+
+  // web/studio/units-entry.js
+  Object.assign(window, {
+    unitFactors,
+    setDisplayUnit,
+    displayLength,
+    lengthLabel,
+    measurement,
+    measurementError,
+    updateLineLength,
+    displayUnit: getDisplayUnit()
+  });
+})();
+(() => {
   // web/studio/i18n.js
   var LANGUAGE_KEY = "qreasee-lang";
   var I18N_ATTRS = ["title", "aria-label", "placeholder"];
@@ -812,8 +888,6 @@ const editorContext = {state,camera,layout:{
 const layoutRuntime = editorContext.layout;
 const perspectiveFov = 35*Math.PI/180;
 const nearPlane = .01;
-const unitFactors = {m:1,cm:100,mm:1000};
-let displayUnit = unitFactors[localStorage.getItem('qreasee-unit')] ? localStorage.getItem('qreasee-unit') : 'm';
 /** @type {{id: QreaseeMaterial, name: string, color: string, pattern: string, tileCm: number, image?: string}[]} */
 const materialPresets = [
   {id:'brick',name:'Bata merah',color:'#a9553f',pattern:'brick',tileCm:20},
@@ -1085,44 +1159,9 @@ theme(localStorage.getItem('qreasee-theme')==='light'?'light':'dark');
 $('#theme-toggle').onclick=()=>theme(document.body.dataset.theme==='light'?'dark':'light');
 
 const lengthFields=['x','y','z','width','depth','height'];
-const displayLength=value=>Number((value*unitFactors[displayUnit]).toFixed(displayUnit==='m'?3:displayUnit==='cm'?2:1));
-const lengthLabel=value=>displayLength(value)+' '+displayUnit;
-function measurement(tool=state.tool) {
-  const raw=$('#line-length').value.trim();
-  if (!raw) return null;
-  if (tool==='rotate') {
-    const angle=Number(raw.replace(',','.'));
-    return Number.isFinite(angle)?{primary:angle}:{invalid:true};
-  }
-  if (tool==='scale') {
-    const factor=Number(raw.replace(',','.'));
-    return Number.isFinite(factor)&&factor>0?{primary:factor}:{invalid:true};
-  }
-  const pair=tool==='rectangle' || tool==='arc';
-  const parts=pair ? raw.split(/\s*[xX,;]\s*|\s+/).filter(Boolean) : [raw.replace(',','.')];
-  const first=Number(parts[0]),second=Number(parts[1]);
-  if (!Number.isFinite(first) || first<=0 ||
-      (tool==='rectangle' && (parts.length!==2 || !Number.isFinite(second) || second<=0)) ||
-      (tool==='arc' && (parts.length>2 || (parts.length===2 && (!Number.isFinite(second) || second===0 || Math.abs(second)>360)))) ||
-      (!pair && parts.length!==1)) return {invalid:true};
-  return {primary:first/unitFactors[displayUnit],
-    secondary:tool==='rectangle'?second/unitFactors[displayUnit]:tool==='arc'?(parts.length===2?second:90):undefined};
-}
-function measurementError() {
-  showStatus(state.tool==='rotate'?'Masukkan sudut, misalnya 30 atau -45.':
-    state.tool==='rectangle'?'Masukkan X × Y, misalnya 2 x 3.':
-    state.tool==='arc'?'Masukkan radius atau radius, sudut (misalnya 2, 90).':'Masukkan ukuran positif.');
-}
 function updateCoordinates() {
   $('#coordinates').textContent=state.cursor
     ? 'X '+displayLength(state.cursor.x)+'  Y '+displayLength(state.cursor.y) : 'X —  Y —';
-}
-function updateLineLength() {
-  const pending=state.linePending;
-  if (!pending) return;
-  const distance=pending.b ? Math.hypot(
-    pending.b[0]-pending.a[0],pending.b[1]-pending.a[1],pending.b[2]-pending.a[2]) : 0;
-  $('#measure-preview').textContent=distance>=.001 ? '≈ '+lengthLabel(distance) : '';
 }
 /** @param {QreaseePoint} world */
 function beginLine(world) {
@@ -1385,10 +1424,9 @@ $('#unit-select').onchange=event=>{
     ? (measure.primary*after).toFixed(3)+' x '+(measure.secondary*after).toFixed(3)
     : state.tool==='arc' ? (measure.primary*after).toFixed(3)+', '+measure.secondary
     : (measure.primary*after).toFixed(3);
-  displayUnit=next;
+  setDisplayUnit(next);
   document.querySelectorAll('.unit-label').forEach(label=>label.textContent=next);
   $('#line-unit').textContent=next;
-  localStorage.setItem('qreasee-unit',next);
   updateCoordinates();
   updateLineLength();
   if (state.layout) drawSheet();
