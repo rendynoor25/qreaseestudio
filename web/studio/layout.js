@@ -730,3 +730,8 @@ else {
     .catch(()=>renderProjectHome());
   else renderProjectHome();
 }
+
+export {
+  sheetLayout, grids, modelGridAt, drawModelGrids, saveSheetLayout, exitLayoutView,
+  drawSheet, drawLayoutCursors
+};

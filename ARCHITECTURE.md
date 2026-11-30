@@ -3,7 +3,7 @@
 ## Alur data
 
 1. `src/main.rs` menerima operasi dan mengirim revisi ruang. `src/model.rs` memvalidasi dokumen, memigrasikan format lama, dan membangun mesh. `src/topology.rs` membagi garis yang berpotongan dan membentuk bidang.
-2. `web/studio/state.js` adalah satu-satunya pemilik `state`, `camera`, `editorContext`, `layoutRuntime`, dan pembuat `identity`. `comments.js` berisi komentar dan bidang potong, `modeling.js` berisi seleksi serta operasi model, `viewport.js` menangani kamera, renderer, hit-testing, dan input alat, sedangkan `layout.js` menangani lembar. `state.js`, `units.js`, `i18n.js`, `comments.js`, `modeling.js`, dan `viewport.js` adalah ES module yang dibundel esbuild melalui entry masing-masing; `modeling-globals.d.ts` dan `viewport-globals.d.ts` mempertahankan signature persis untuk pemanggil legacy. Urutan build: state → units → i18n → bootstrap → comments → modeling → viewport → layout. `bootstrap.js` dan `layout.js` masih legacy; `state-entry.js` memasang stub `redraw` agar inisialisasi bootstrap tidak gagal sebelum viewport dimuat.
+2. `web/studio/state.js` adalah satu-satunya pemilik `state`, `camera`, `editorContext`, `layoutRuntime`, dan pembuat `identity`. `comments.js` berisi komentar dan bidang potong, `modeling.js` berisi seleksi serta operasi model, `viewport.js` menangani kamera, renderer, hit-testing, dan input alat, sedangkan `layout.js` menangani lembar. Semua kecuali `bootstrap.js` adalah ES module yang dibundel esbuild melalui entry masing-masing; `modeling-globals.d.ts`, `viewport-globals.d.ts`, dan `layout-globals.d.ts` mempertahankan signature persis untuk pemanggil legacy. Urutan build: state → units → i18n → bootstrap → comments → modeling → viewport → layout. Bundle layout menjalankan top-level lama (init i18n, routing room/home, listener lembar, dan polling); `state-entry.js` masih memasang stub `redraw` untuk bootstrap.
 3. `web/line-geometry.ts` berisi geometri garis dan bidang di browser. `web/cad-export.ts` dan `web/skp-import.ts` menangani batas format CAD. Ketiganya adalah sumber; berkas `.js` senama adalah hasil build yang disimpan agar server Rust dan demo statis bisa memuatnya langsung.
 4. `web/qreasee-generated.d.ts` adalah hasil generate tipe dokumen dari `src/model.rs`. Jangan menyuntingnya; ubah struct Rust lalu jalankan `npm run build:types`. `web/qreasee-types.d.ts` hanya menyimpan tipe khusus browser.
 5. `demo/cloud.js` dan `demo/auth-entry.js` menghubungkan editor statis ke Supabase. `demo/demo.js` menyediakan mode contoh lokal. `scripts/build-demo.cjs` menyusun berkas distribusi dari sumber web dan demo.
@@ -29,10 +29,10 @@ Server Rust mengirim dua bentuk `changes`:
 
 ## Status modularisasi
 
-- Sudah ES module: `state.js`, `units.js`, `i18n.js`, `comments.js`, `modeling.js`, dan `viewport.js`, masing-masing dengan entry yang mengekspos API ke `window`.
-- Masih legacy scope: `bootstrap.js` dan `layout.js`.
-- `scripts/build-studio.cjs` membundel modul lalu menyambung berkas legacy. Modul berikutnya harus memakai pola entry yang sama sampai seluruh editor bisa menjadi graph module tanpa fallback `window`.
-- Kandidat berikutnya: layout, lalu bootstrap. Setelah layout pindah, bootstrap bisa menjadi orkestrator tipis dan stub `redraw` dihapus.
+- Sudah ES module: `state.js`, `units.js`, `i18n.js`, `comments.js`, `modeling.js`, `viewport.js`, dan `layout.js`, masing-masing dengan entry yang mengekspos API ke `window`.
+- Masih legacy scope: `bootstrap.js` saja.
+- `scripts/build-studio.cjs` membundel modul lalu menyambung `bootstrap.js`. Langkah berikutnya adalah memindahkan bootstrap, lalu menghapus jembatan `window` dan stub `redraw` agar editor menjadi graph module penuh.
+- Kandidat berikutnya: bootstrap (tools, commit/batch, UI orchestration). Setelah itu bersihkan jembatan global secara bertahap.
 
 ## Menelusuri bug
 
