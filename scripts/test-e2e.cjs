@@ -83,7 +83,12 @@ function assert(condition, message) {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     const errors = [];
+    let editConflicts = 0;
     page.on('pageerror', error => errors.push(error.message));
+    page.on('response', response => {
+      if (response.status() === 409 && response.url().includes('/api/rooms/'))
+        editConflicts += 1;
+    });
     await page.goto(`${base}/#${room}`, { waitUntil: 'networkidle2', timeout: 60000 });
     await page.waitForFunction(() => typeof state === 'object' && state.doc &&
       !document.body.classList.contains('landing'), { timeout: 30000 });
@@ -191,10 +196,137 @@ function assert(condition, message) {
     const redone = await page.evaluate(() => objects().length);
     assert(redone === beforeUndo, 'Redo should restore the circle edit, got ' + redone);
 
+    // A selected object must be removable from the Project Browser or canvas.
+    const circleTarget = await page.evaluate(() => {
+      setTool('select');
+      const object = objects().find(item => item.name === 'Bidang lingkaran');
+      const point = stagePoint([object.x, object.y, object.z]);
+      const rect = canvas.getBoundingClientRect();
+      return { id: object.id, x: rect.left + point[0], y: rect.top + point[1] };
+    });
+    await page.mouse.click(circleTarget.x, circleTarget.y);
+    const selected = await page.evaluate(id => state.selected.has(id), circleTarget.id);
+    assert(selected, 'Canvas click should select the circle before Delete.');
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(id => !objects().some(object => object.id === id),
+      { timeout: 15000 }, circleTarget.id);
+    await page.waitForFunction(() => !state.busy, { timeout: 15000 });
+    const afterDelete = await page.evaluate(() => objects().length);
+    assert(afterDelete === beforeUndo - 1,
+      'Delete should remove the selected circle, got ' + afterDelete);
+
+    // A face inferred from four edges must also be removable without reappearing.
+    const faceId = await page.evaluate(() => {
+      const face = objects().find(object => object.name === 'Bidang dari garis');
+      select(face.id);
+      return face.id;
+    });
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(id => !objects().some(object => object.id === id),
+      { timeout: 15000 }, faceId);
+    await sleep(500);
+    const faceDelete = await page.evaluate(id => ({
+      exists: objects().some(object => object.id === id),
+      faces: objects().filter(object => object.name === 'Bidang dari garis').length,
+      selected: [...state.selected]
+    }), faceId);
+    assert(!faceDelete.exists && faceDelete.faces === 0,
+      'Delete should not regenerate an inferred face, got ' + JSON.stringify(faceDelete));
+
+    // Another editor may change the same object after this client selects it.
+    // Delete should refresh that object and retry once with its latest version.
+    const concurrent = await page.evaluate(() => {
+      const object = objects().find(item => item.shape === 'line');
+      select(object.id);
+      return { before: object, revision: state.doc.revision };
+    });
+    const collaborator = await fetch(`${base}/api/rooms/${room}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client: '00000000-0000-0000-0000-000000000099', name: 'Kolaborator',
+        revision: concurrent.revision, cursor: null,
+        edit: { type: 'object', before: concurrent.before,
+          after: { ...concurrent.before, name: 'Garis kolaborator' } }
+      })
+    });
+    assert(collaborator.ok, 'The concurrent edit must be saved.');
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(id => !objects().some(object => object.id === id),
+      { timeout: 15000 }, concurrent.before.id);
+    await sleep(400);
+    const conflictDelete = await page.evaluate(id => ({
+      exists: objects().some(object => object.id === id),
+      status: document.querySelector('#status')?.textContent,
+      busy: state.busy
+    }), concurrent.before.id);
+    assert(!conflictDelete.exists && !conflictDelete.busy,
+      'Delete should recover after a collaborator changes the selected line.');
+    assert(editConflicts >= 1, 'The two-client test must actually trigger a 409 conflict.');
+
+    // Draw a connected line loop through the canvas and verify its face.
+    const lineLoop = await page.evaluate(() => {
+      fit(); setTool('line');
+      const rect = canvas.getBoundingClientRect();
+      const points = [[.72, .7], [.82, .7], [.82, .52], [.72, .7]]
+        .map(([x, y]) => ({ x: rect.left + rect.width * x,
+          y: rect.top + rect.height * y }));
+      return { points, bounds: { left: rect.left, top: rect.top,
+        right: rect.right, bottom: rect.bottom }, before: objects().length };
+    });
+    for (const point of lineLoop.points) {
+      assert(point.x > lineLoop.bounds.left && point.x < lineLoop.bounds.right &&
+        point.y > lineLoop.bounds.top && point.y < lineLoop.bounds.bottom,
+      'Line loop point must be inside the canvas.');
+    }
+    await page.mouse.click(lineLoop.points[0].x, lineLoop.points[0].y);
+    for (let index = 1; index < lineLoop.points.length; index += 1) {
+      const point = lineLoop.points[index];
+      await page.mouse.move(point.x, point.y, { steps: 3 });
+      await page.mouse.click(point.x, point.y);
+      await page.waitForFunction(count => objects().length > count,
+        { timeout: 15000 }, lineLoop.before + index - 1);
+    }
+    const lineLoopResult = await page.evaluate(before => ({
+      added: objects().length - before,
+      faces: objects().filter(object => object.shape === 'polygon').length,
+      pending: Boolean(state.linePending)
+    }), lineLoop.before);
+    assert(lineLoopResult.added === 4 && lineLoopResult.faces === 1 && !lineLoopResult.pending,
+      'Three connected lines should close a plane, got ' + JSON.stringify(lineLoopResult));
+
+    // Rectangle and circle outlines are lightweight cursors visible to peers.
+    const previewPoints = await page.evaluate(() => {
+      const rect = canvas.getBoundingClientRect();
+      setTool('rectangle');
+      return { a: { x: rect.left + rect.width * .3, y: rect.top + rect.height * .72 },
+        b: { x: rect.left + rect.width * .38, y: rect.top + rect.height * .6 } };
+    });
+    await page.mouse.click(previewPoints.a.x, previewPoints.a.y);
+    await page.mouse.move(previewPoints.b.x, previewPoints.b.y, { steps: 3 });
+    const rectangleOutline = await page.evaluate(() => state.cursor?.outline?.length ?? 0);
+    assert(rectangleOutline === 4, 'Rectangle cursor should have four preview corners.');
+    await page.evaluate(() => setTool('circle'));
+    await page.mouse.click(previewPoints.a.x, previewPoints.a.y);
+    await page.mouse.move(previewPoints.b.x, previewPoints.b.y, { steps: 3 });
+    const circleCursor = await page.evaluate(() => ({ ...state.cursor }));
+    assert(circleCursor.outline?.length === 24, 'Circle cursor should have a compact preview ring.');
+    assert(Buffer.byteLength(JSON.stringify(circleCursor)) < 1000,
+      'Circle cursor must fit the cloud collaboration limit.');
+    const peerCursor = await fetch(`${base}/api/rooms/${room}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client: '00000000-0000-0000-0000-000000000088',
+        name: 'Penggambar', revision: null, edit: null, cursor: circleCursor })
+    });
+    assert(peerCursor.ok, 'The server should accept the circle preview cursor.');
+    await page.waitForFunction(() => state.peers.some(peer =>
+      peer.name === 'Penggambar' && peer.cursor?.outline?.length === 24),
+    { timeout: 15000 });
+    const livePreview = { rectangleOutline, circleOutline: circleCursor.outline.length };
+
     assert(errors.length === 0, 'Page errors: ' + errors.join(' | '));
     const metrics = await page.evaluate(async () => (await fetch('/metrics')).json());
     assert(metrics.rooms >= 1, 'Metrics must report the active room.');
-    console.log(JSON.stringify({ ok: true, chrome, drawn, circleWidth, gl, back, undone, redone, metrics }, null, 2));
+    console.log(JSON.stringify({ ok: true, chrome, drawn, circleWidth, gl, back, undone, redone, afterDelete, faceDelete, conflictDelete, editConflicts, lineLoopResult, livePreview, metrics }, null, 2));
   } catch (error) {
     console.error(error?.stack || error);
     if (serverLog) console.error(serverLog);

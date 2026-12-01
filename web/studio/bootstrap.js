@@ -1384,8 +1384,10 @@ function ensureObjectVisible(object) {
   sceneCache = null;
 }
 
+let lastCommitCode = 0;
 async function commit(edit, success) {
   if (!state.doc || state.busy) return false;
+  lastCommitCode = 0;
   const epoch = state.epoch;
   state.busy = true;
   refreshButtons();
@@ -1396,6 +1398,7 @@ async function commit(edit, success) {
   try {
     const beforeCount = state.doc?.objects.length ?? null;
     const result = await exchange(edit);
+    lastCommitCode = result.code;
     const asList = value => Array.isArray(value) ? value : value ? [value] : [];
     window.__lastEditSummary = {
       type: edit.type,
@@ -1414,7 +1417,8 @@ async function commit(edit, success) {
     };
     if (state.epoch !== epoch) return false;
     if (result.code !== 200) rollback?.();
-    if (result.code === 200) accept(result.data);
+    if (result.code === 200 || (result.code === 409 && result.data?.changes))
+      accept(result.data);
     if (result.code === 200) {
       const added = edit.type === 'object'
         ? (edit.after && !edit.before ? [edit.after] : [])
@@ -1506,13 +1510,19 @@ function edit(before, after, type = 'object', select = true) {
   });
 }
 
-function batch(before,after,selection) {
+async function batch(before,after,selection,retryDeleteConflict=false) {
   const command={type:'batch',before,after};
-  return commit(command,topology=>{
+  const saved=await commit(command,topology=>{
     state.undo.push(historyCommand(command,topology));
     state.redo.length=0;
     state.selected=new Set(selection);
   });
+  if (!saved && retryDeleteConflict && lastCommitCode===409 && !after.length) {
+    const ids=new Set(before.map(object=>object.id));
+    const latest=objects().filter(object=>ids.has(object.id));
+    return latest.length ? batch(latest,[],selection,false) : true;
+  }
+  return saved;
 }
 
 function historyCommand(command, topology) {

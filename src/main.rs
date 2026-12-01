@@ -50,6 +50,8 @@ struct Cursor {
     z: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     line: Option<LinePreview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outline: Option<Vec<Point>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -524,9 +526,11 @@ impl Studio {
             "model" => cursor.x.abs() <= 10000.0 && cursor.y.abs() <= 10000.0
                 && cursor.z.is_none_or(|z| z.is_finite() && z.abs() <= 10000.0)
                 && cursor.line.as_ref().is_none_or(|line| line.a.iter().chain(line.b.iter())
-                    .all(|value| value.is_finite() && value.abs() <= 10000.0)),
+                    .all(|value| value.is_finite() && value.abs() <= 10000.0))
+                && cursor.outline.as_ref().is_none_or(|outline| outline.len() <= 32
+                    && outline.iter().flatten().all(|value| value.is_finite() && value.abs() <= 10000.0)),
             "layout" => (0.0..=420.0).contains(&cursor.x) && (0.0..=297.0).contains(&cursor.y)
-                && cursor.line.is_none(),
+                && cursor.line.is_none() && cursor.outline.is_none(),
             _ => false,
         });
         if room.peers.len() < 64 || room.peers.contains_key(&request.client) {
