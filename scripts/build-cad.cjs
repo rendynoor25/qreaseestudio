@@ -17,3 +17,4 @@ function build(source, output) {
 }
 build('cad-export.ts', 'cad-export.js');
 build('skp-import.ts', 'skp-import.js');
+build('skp-import-worker.ts', 'skp-import-worker.js');

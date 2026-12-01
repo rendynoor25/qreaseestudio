@@ -52,6 +52,7 @@ declare const openRoom: typeof import('./bootstrap.js').openRoom;
 declare const accept: typeof import('./bootstrap.js').accept;
 declare const sync: typeof import('./bootstrap.js').sync;
 declare const commit: typeof import('./bootstrap.js').commit;
+declare const commitResult: typeof import('./bootstrap.js').commitResult;
 declare const edit: typeof import('./bootstrap.js').edit;
 declare const batch: typeof import('./bootstrap.js').batch;
 declare const linkedMembers: typeof import('./bootstrap.js').linkedMembers;

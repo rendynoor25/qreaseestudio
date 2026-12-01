@@ -8,6 +8,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const puppeteer = require('puppeteer-core');
+const { create: createSkp } = require('openskp');
 
 const root = path.resolve(__dirname, '..');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -53,10 +54,17 @@ function assert(condition, message) {
 }
 
 (async () => {
+  const { DwgReader } = await import('@node-projects/acad-ts');
   const binary = path.join(root, 'target', 'debug', process.platform === 'win32'
     ? 'qreasee-studio.exe' : 'qreasee-studio');
   if (!fs.existsSync(binary)) throw new Error('Missing ' + binary + '. Run cargo build --locked first.');
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qreasee-e2e-'));
+  const skpPath = process.env.QREASEE_TEST_SKP_PATH || path.join(data, 'sample.skp');
+  if (!process.env.QREASEE_TEST_SKP_PATH) {
+    const builder = createSkp();
+    builder.addFace([[0, 0, 0], [100, 0, 0], [100, 100, 0], [0, 100, 0]]);
+    fs.writeFileSync(skpPath, builder.toBytes());
+  }
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const server = spawn(binary, [], {
@@ -82,6 +90,8 @@ function assert(condition, message) {
     });
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
+    const downloadSession = await page.createCDPSession();
+    await downloadSession.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: data });
     const errors = [];
     let editConflicts = 0;
     page.on('pageerror', error => errors.push(error.message));
@@ -240,6 +250,8 @@ function assert(condition, message) {
       select(object.id);
       return { before: object, revision: state.doc.revision };
     });
+    await page.waitForFunction(() => !state.polling, { timeout: 15000 });
+    await page.evaluate(() => { state.polling = true; });
     const collaborator = await fetch(`${base}/api/rooms/${room}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -262,6 +274,7 @@ function assert(condition, message) {
     assert(!conflictDelete.exists && !conflictDelete.busy,
       'Delete should recover after a collaborator changes the selected line.');
     assert(editConflicts >= 1, 'The two-client test must actually trigger a 409 conflict.');
+    await page.evaluate(() => { state.polling = false; });
 
     // Draw a connected line loop through the canvas and verify its face.
     const lineLoop = await page.evaluate(() => {
@@ -294,6 +307,54 @@ function assert(condition, message) {
     assert(lineLoopResult.added === 4 && lineLoopResult.faces === 1 && !lineLoopResult.pending,
       'Three connected lines should close a plane, got ' + JSON.stringify(lineLoopResult));
 
+    // A comment on a model face must save and appear to another client.
+    const commentTarget = await page.evaluate(() => {
+      const face = objects().find(object => object.shape === 'polygon');
+      const point = stagePoint([face.x, face.y, face.z]);
+      const rect = canvas.getBoundingClientRect();
+      return { id: face.id, x: rect.left + point[0], y: rect.top + point[1] };
+    });
+    await page.mouse.click(commentTarget.x, commentTarget.y, { button: 'right' });
+    await page.waitForSelector('#object-menu-comment:not([hidden])');
+    await page.click('#object-menu-comment');
+    await page.type('#comment-text', 'Periksa bidang ini.');
+    await page.click('#comment-send');
+    await page.waitForFunction(target => state.doc.comments.some(comment =>
+      comment.target === target && comment.text === 'Periksa bidang ini.'),
+    { timeout: 15000 }, commentTarget.id);
+    const commentResult = await fetch(`${base}/api/rooms/${room}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client: '00000000-0000-0000-0000-000000000077',
+        name: 'Pembaca', revision: null, edit: null, cursor: null })
+    });
+    const remoteComments = (await commentResult.json()).changes?.document?.comments || [];
+    assert(remoteComments.some(comment => comment.target === commentTarget.id),
+      'A second client must receive the saved comment.');
+
+    // A collaborator can edit the project while the comment composer is open.
+    await page.click('#comments-toggle');
+    await page.waitForSelector('.comment-action');
+    await page.evaluate(() => document.querySelector('.comment-action').click());
+    await page.type('#comment-text', 'Komentar setelah revisi bersama.');
+    await page.waitForFunction(() => !state.polling, { timeout: 15000 });
+    await page.evaluate(() => { state.polling = true; });
+    const concurrentComment = await page.evaluate(() => ({
+      revision: state.doc.revision,
+      object: objects().find(object => object.id !== state.doc.comments[0].target)
+    }));
+    const collaboratorComment = await fetch(`${base}/api/rooms/${room}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client: '00000000-0000-0000-0000-000000000099',
+        name: 'Kolaborator', revision: concurrentComment.revision, cursor: null,
+        edit: { type: 'object', before: concurrentComment.object,
+          after: { ...concurrentComment.object, name: 'Objek diperbarui' } } })
+    });
+    assert(collaboratorComment.ok, 'The collaborator edit before comment submit must save.');
+    await page.click('#comment-send');
+    await page.waitForFunction(() => state.doc.comments.some(comment =>
+      comment.text === 'Komentar setelah revisi bersama.'), { timeout: 15000 });
+    await page.evaluate(() => { state.polling = false; });
+
     // Rectangle and circle outlines are lightweight cursors visible to peers.
     const previewPoints = await page.evaluate(() => {
       const rect = canvas.getBoundingClientRect();
@@ -323,10 +384,66 @@ function assert(condition, message) {
     { timeout: 15000 });
     const livePreview = { rectangleOutline, circleOutline: circleCursor.outline.length };
 
+    // Use the actual file picker, worker, save operation, and DWG download.
+    await page.evaluate(() => setTool('select'));
+    const skpInput = await page.$('#skp-file');
+    await skpInput.uploadFile(skpPath);
+    await page.waitForFunction(() => objects().some(object => object.shape === 'mesh') && !state.busy,
+      { timeout: 180000 });
+    const skpImport = await page.evaluate(() => ({
+      objects: objects().filter(object => object.shape === 'mesh').length,
+      triangles: objects().filter(object => object.shape === 'mesh')
+        .reduce((sum, object) => sum + object.geometry.faces.length, 0),
+      status: document.querySelector('#status')?.textContent
+    }));
+    assert(skpImport.objects > 0 && skpImport.triangles > 0,
+      'SKP upload should create editable model geometry.');
+    await page.evaluate(() => document.querySelector('#export-dwg').click());
+    const deadline = Date.now() + 30000;
+    let dwgPath;
+    while (Date.now() < deadline) {
+      dwgPath = fs.readdirSync(data).find(file => file.endsWith('.dwg'));
+      if (dwgPath) break;
+      await sleep(100);
+    }
+    assert(dwgPath, 'The DWG export button must download a file.');
+    const dwgBytes = fs.readFileSync(path.join(data, dwgPath));
+    const dwgBuffer = dwgBytes.buffer.slice(dwgBytes.byteOffset,
+      dwgBytes.byteOffset + dwgBytes.byteLength);
+    const exported = DwgReader.readFromStream(dwgBuffer);
+    const dwgFaces = [...exported.modelSpace.entities]
+      .filter(entity => entity.constructor.name === 'Face3D').length;
+    assert(dwgFaces >= skpImport.triangles,
+      'The DWG should contain the imported faces and existing model geometry.');
+    const dwgExport = { bytes: dwgBytes.length, faces: dwgFaces };
+
+    await page.click('#layout-tab');
+    await page.waitForFunction(() => state.layout && document.querySelector('#sheet')?.children.length,
+      { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('#export-layout-dwg').click());
+    let layoutPath;
+    const layoutDeadline = Date.now() + 30000;
+    while (Date.now() < layoutDeadline) {
+      layoutPath = fs.readdirSync(data).find(file => file.endsWith('-layout.dwg'));
+      if (layoutPath) break;
+      await sleep(100);
+    }
+    assert(layoutPath, 'The Layout DWG button must download a file.');
+    const layoutBytes = fs.readFileSync(path.join(data, layoutPath));
+    const layoutBuffer = layoutBytes.buffer.slice(layoutBytes.byteOffset,
+      layoutBytes.byteOffset + layoutBytes.byteLength);
+    const layoutDwg = DwgReader.readFromStream(layoutBuffer);
+    const layoutEntities = [...layoutDwg.modelSpace.entities];
+    const layoutExport = { bytes: layoutBytes.length,
+      lines: layoutEntities.filter(entity => entity.constructor.name === 'Line').length,
+      texts: layoutEntities.filter(entity => entity.constructor.name === 'TextEntity').length };
+    assert(layoutExport.lines > 0 && layoutExport.texts > 0,
+      'The Layout DWG should preserve drawing lines and title text.');
+
     assert(errors.length === 0, 'Page errors: ' + errors.join(' | '));
     const metrics = await page.evaluate(async () => (await fetch('/metrics')).json());
     assert(metrics.rooms >= 1, 'Metrics must report the active room.');
-    console.log(JSON.stringify({ ok: true, chrome, drawn, circleWidth, gl, back, undone, redone, afterDelete, faceDelete, conflictDelete, editConflicts, lineLoopResult, livePreview, metrics }, null, 2));
+    console.log(JSON.stringify({ ok: true, chrome, drawn, circleWidth, gl, back, undone, redone, afterDelete, faceDelete, conflictDelete, editConflicts, lineLoopResult, comments: remoteComments.length, livePreview, skpImport, dwgExport, layoutExport, metrics }, null, 2));
   } catch (error) {
     console.error(error?.stack || error);
     if (serverLog) console.error(serverLog);

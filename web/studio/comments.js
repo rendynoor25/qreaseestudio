@@ -287,21 +287,24 @@ async function submitComment() {
   }
   const known=commentMentionPeople();
   const mentions=[...new Set([...commentDraftMentions,...known])]
-    .filter(name=>text.includes('@'+name));
+    .filter(name=>name.length<=32 && text.includes('@'+name)).slice(0,16);
   const button=$('#comment-send');
   button.disabled=true;
   $('#comment-compose-status').textContent='Mengirim…';
-  const saved=await commit({
+  const command={
     type:'comment',before:null,
-    after:{id:identity(),target:commentComposerTarget,author:state.name,text:text.slice(0,1000),
+    after:{id:identity(),target:commentComposerTarget,author:state.name.slice(0,32),text:text.slice(0,1000),
       created_at:Date.now(),mentions,
       ...(commentComposerReplyTo?{parent:commentComposerReplyTo.id}:{})}
-  });
+  };
+  let saved=await commit(command);
+  if (!saved && commitResult().code===409 && commentTargetExists(commentComposerTarget))
+    saved=await commit(command);
   button.disabled=false;
   if (saved) {
     closeCommentComposer();
     showStatus('Komentar ditambahkan.');
-  } else $('#comment-compose-status').textContent='Komentar gagal dikirim.';
+  } else $('#comment-compose-status').textContent=commitResult().message || 'Komentar gagal dikirim.';
 }
 
 /** @param {QreaseeComment} comment */
