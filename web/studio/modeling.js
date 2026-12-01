@@ -257,14 +257,28 @@ function explodeFace() {
   });
 }
 
-function removeObject() {
+let deletePending = false;
+async function removeObject() {
   if (!canEditModel()) {showStatus('Akses ini hanya dapat '+shareRoleLabel(shareRole()).toLowerCase().replace('dapat ','')+'.');return;}
-  if (!state.doc || state.busy || !state.selected.size) return;
+  if (!state.doc) {showStatus('Proyek belum siap.');return;}
+  if (state.busy) {
+    if (deletePending) return;
+    deletePending = true;
+    const epoch = state.epoch;
+    const deadline = Date.now() + 12000;
+    showStatus('Menghapus setelah perubahan sebelumnya tersimpan…');
+    while (state.busy && state.epoch === epoch && Date.now() < deadline)
+      await new Promise(resolve => setTimeout(resolve, 40));
+    deletePending = false;
+    if (state.epoch !== epoch) return;
+    if (state.busy) {showStatus('Penyimpanan belum selesai. Coba hapus lagi.');return;}
+    return removeObject();
+  }
+  if (!state.selected.size) {showStatus('Pilih objek yang ingin dihapus terlebih dahulu.');return;}
   const targets=deletionTargets();
-  if (!targets.length) return;
-  batch(targets,[],[]).then(deleted=>{
-    if (deleted) showStatus(targets.length===1?'Objek dihapus.':targets.length+' objek dihapus.');
-  });
+  if (!targets.length) {showStatus('Objek pilihan tidak ditemukan. Pilih objek lagi.');return;}
+  const deleted=await batch(targets,[],[],true);
+  if (deleted) showStatus(targets.length===1?'Objek dihapus.':targets.length+' objek dihapus.');
 }
 
 /** @returns {QreaseeObject[]} */

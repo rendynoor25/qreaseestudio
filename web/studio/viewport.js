@@ -1029,6 +1029,16 @@ function draw() {
     ? camera.baseDistance/camera.distance : camera.scale/camera.base)*100) + '%';
   for (const peer of state.peers) {
     if (peer.cursor?.mode!=='model') continue;
+    if (peer.cursor.outline?.length>2) {
+      const points=peer.cursor.outline.map(stagePoint);
+      if (points.every(point=>Number.isFinite(point[0])&&Number.isFinite(point[1]))) {
+        ctx.save();
+        ctx.setLineDash([4,3]);
+        polygon(points);
+        ctx.strokeStyle='#673dac';ctx.lineWidth=1.4;ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (peer.cursor.line?.a && peer.cursor.line?.b) {
       const a=stagePoint(peer.cursor.line.a), b=stagePoint(peer.cursor.line.b);
       if (Number.isFinite(a[0]) && Number.isFinite(b[0])) {
@@ -1499,6 +1509,13 @@ function shapePreview(drag,b) {
     return end&&lineObject(a,end);
   }
   return null;
+}
+
+function cursorOutline(object) {
+  if (!object || !['rectangle','circle'].includes(object.shape)) return undefined;
+  const vertices=previewMesh(object).vertices;
+  const step=object.shape==='circle'?2:1;
+  return vertices.filter((_,index)=>index%step===0).slice(0,32).map(roundPoint);
 }
 
 const SCALE_EPS=1e-5;
@@ -2445,7 +2462,10 @@ canvas.addEventListener('pointermove',event=>{
           pending.previewArc=candidate && size && !size.invalid
             ? QreaseeLine.radiusArc(pending.initial,candidate.world,size.primary,size.secondary)
             : candidate?[pending.initial,candidate.world]:[];
-        } else pending.preview=candidate?shapePreview(pending,candidate.world):null;
+        } else {
+          pending.preview=candidate?shapePreview(pending,candidate.world):null;
+          if (pending.preview && state.cursor) state.cursor.outline=cursorOutline(pending.preview);
+        }
       }
     } else if (state.tool==='line' && state.linePending) {
       if (document.activeElement!==$('#line-length') || !state.linePending.b) {
@@ -2587,6 +2607,7 @@ canvas.addEventListener('pointermove',event=>{
     drag.preview=drag.tool==='arc'?null:shapePreview(drag,b);
     if (drag.tool==='line') state.cursor={mode:'model',x:round(b[0]),y:round(b[1]),z:round(b[2]),
       line:{a:roundPoint(a),b:roundPoint(b)}};
+    else if (drag.preview && state.cursor) state.cursor.outline=cursorOutline(drag.preview);
   }
   redraw();
 });
@@ -2613,7 +2634,7 @@ canvas.addEventListener('click',event=>{
 canvas.addEventListener('pointerup',()=>{
   const drag=state.drag;
   state.drag=null;
-  if (state.cursor) delete state.cursor.line;
+  if (state.cursor) {delete state.cursor.line;delete state.cursor.outline;}
   if (drag?.tool==='scale') {
     commitScaleDrag(drag);
     state.inference=null;
@@ -2775,6 +2796,7 @@ window.addEventListener('keydown',event=>{
   if (key==='DELETE' || key==='BACKSPACE') {
     if (state.layout || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
+    if (event.repeat) return;
     const section=activeSectionId
       ? sectionPlanes().find(item=>item.id===activeSectionId) : null;
     if (section) {removeSection(section);return;}

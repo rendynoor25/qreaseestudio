@@ -128,6 +128,7 @@ interface QreaseeCursor {
   y: number;
   z?: number;
   line?: QreaseeLinePreview;
+  outline?: QreaseePoint[];
 }
 
 interface QreaseePeer {
