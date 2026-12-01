@@ -2283,9 +2283,18 @@
     sceneCache = null;
   }
   var lastCommitCode = 0;
+  var lastCommitMessage = "";
+  function commitResult() {
+    return { code: lastCommitCode, message: lastCommitMessage };
+  }
   async function commit(edit2, success) {
-    if (!state.doc || state.busy) return false;
+    if (!state.doc || state.busy) {
+      lastCommitCode = 0;
+      lastCommitMessage = state.busy ? "Perubahan sebelumnya masih disimpan." : "Proyek belum siap.";
+      return false;
+    }
     lastCommitCode = 0;
+    lastCommitMessage = "";
     const epoch = state.epoch;
     state.busy = true;
     refreshButtons();
@@ -2297,6 +2306,7 @@
       const beforeCount = state.doc?.objects.length ?? null;
       const result = await exchange(edit2);
       lastCommitCode = result.code;
+      lastCommitMessage = result.data?.error || "";
       const asList = (value) => Array.isArray(value) ? value : value ? [value] : [];
       window.__lastEditSummary = {
         type: edit2.type,
@@ -2348,7 +2358,9 @@
       if (window.__lastEditSummary)
         window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
       return true;
-    } catch {
+    } catch (error) {
+      lastCommitCode = 0;
+      lastCommitMessage = error instanceof Error ? error.message : "Sambungan terputus saat menyimpan.";
       if (state.epoch === epoch) {
         rollback?.();
         showStatus("Sambungan terputus saat menyimpan. Revisi akan diperiksa ulang.");
@@ -3558,6 +3570,7 @@
     accept: { get: () => accept },
     sync: { get: () => sync },
     commit: { get: () => commit },
+    commitResult: { get: () => commitResult },
     edit: { get: () => edit },
     batch: { get: () => batch },
     linkedMembers: { get: () => linkedMembers },
@@ -3964,28 +3977,31 @@
       return;
     }
     const known = commentMentionPeople();
-    const mentions = [.../* @__PURE__ */ new Set([...commentDraftMentions, ...known])].filter((name) => text.includes("@" + name));
+    const mentions = [.../* @__PURE__ */ new Set([...commentDraftMentions, ...known])].filter((name) => name.length <= 32 && text.includes("@" + name)).slice(0, 16);
     const button = $("#comment-send");
     button.disabled = true;
     $("#comment-compose-status").textContent = "Mengirim\u2026";
-    const saved = await commit({
+    const command = {
       type: "comment",
       before: null,
       after: {
         id: identity(),
         target: commentComposerTarget,
-        author: state.name,
+        author: state.name.slice(0, 32),
         text: text.slice(0, 1e3),
         created_at: Date.now(),
         mentions,
         ...commentComposerReplyTo ? { parent: commentComposerReplyTo.id } : {}
       }
-    });
+    };
+    let saved = await commit(command);
+    if (!saved && commitResult().code === 409 && commentTargetExists(commentComposerTarget))
+      saved = await commit(command);
     button.disabled = false;
     if (saved) {
       closeCommentComposer();
       showStatus("Komentar ditambahkan.");
-    } else $("#comment-compose-status").textContent = "Komentar gagal dikirim.";
+    } else $("#comment-compose-status").textContent = commitResult().message || "Komentar gagal dikirim.";
   }
   async function deleteComment(comment) {
     if (!canComment()) {
@@ -6124,6 +6140,21 @@
   $("#import-skp-quick").onclick = () => {
     if (canEditModel() && !state.busy) $("#skp-file").click();
   };
+  function parseSkpFile(file, maxObjects) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker("./skp-import-worker.js", { type: "module" });
+      const done = (error, result) => {
+        clearTimeout(timer);
+        worker.terminate();
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const timer = setTimeout(() => done(new Error("Pembacaan SKP terlalu lama. Coba file yang lebih sederhana.")), 18e4);
+      worker.onerror = (event) => done(new Error(event.message || "Pembaca SKP tidak dapat dijalankan."));
+      worker.onmessage = (event) => event.data?.ok ? done(null, event.data.result) : done(new Error(event.data?.error || "File SKP tidak dapat dibaca."));
+      file.arrayBuffer().then((buffer) => worker.postMessage({ buffer, fileName: file.name, maxObjects }, [buffer])).catch(done);
+    });
+  }
   $("#skp-file").onchange = async (event) => {
     const input = (
       /** @type {HTMLInputElement} */
@@ -6136,16 +6167,18 @@
     const button = $("#import-skp");
     button.disabled = true;
     try {
-      const { importSkp } = await import("./skp-import.js");
-      const imported = importSkp(await file.arrayBuffer(), file.name);
-      if (state.doc.objects.length + imported.length > 2e3) throw new Error("Ruang model melebihi batas 2000 objek.");
-      if (JSON.stringify({ type: "batch", before: [], after: imported }).length > 2e6) throw new Error("Impor terlalu besar untuk satu perubahan kolaborasi.");
+      if (file.size > 500 * 1024 * 1024) throw new Error("File SKP melebihi batas 500 MB.");
+      showStatus("Membaca geometri SketchUp\u2026");
+      const maxObjects = (window.qreaseeCloudPost ? 250 : 2e3) - state.doc.objects.length;
+      if (maxObjects < 1) throw new Error("Ruang model sudah penuh. Buat proyek kosong untuk impor.");
+      const { objects: imported, sourceTriangles, importedTriangles } = await parseSkpFile(file, maxObjects);
+      if (!imported.length) throw new Error("Tidak ada bidang SKP yang dapat ditampilkan.");
       const deadline = Date.now() + 6e3;
       while (state.busy && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 100));
       if (state.busy) throw new Error("Penyimpanan masih berjalan. Coba impor lagi sesaat lagi.");
       const saved = await batch([], imported, [imported[0].container.id]);
-      if (saved) showStatus(`${imported.length} bagian SketchUp berhasil diimpor.`);
+      if (saved) showStatus(`${imported.length} bagian SketchUp berhasil diimpor${importedTriangles < sourceTriangles ? ` sebagai model ringan (${importedTriangles.toLocaleString()} dari ${sourceTriangles.toLocaleString()} bidang segitiga).` : "."}`);
     } catch (error) {
       showStatus("Impor SKP gagal: " + (error instanceof Error ? error.message : String(error)));
     } finally {
