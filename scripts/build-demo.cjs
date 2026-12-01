@@ -39,7 +39,7 @@ if (auth && !html.includes('id="auth-gate"')) {
 }
 fs.writeFileSync(path.join(output, 'index.html'), html);
 fs.writeFileSync(path.join(output, 'CNAME'), 'qreasee.com\n');
-for (const name of ['line-geometry.js', 'cad-export.js', 'skp-import.js', 'qreasee-logo.png', 'qreasee-logo-black.png', 'favicon.ico', 'favicon-32.png', 'favicon-192.png', 'apple-touch-icon.png', 'og-image.png']) {
+for (const name of ['line-geometry.js', 'cad-export.js', 'skp-import.js', 'skp-import-worker.js', 'qreasee-logo.png', 'qreasee-logo-black.png', 'favicon.ico', 'favicon-32.png', 'favicon-192.png', 'apple-touch-icon.png', 'og-image.png']) {
   fs.copyFileSync(path.join(root, 'web', name), path.join(output, name));
 }
 fs.copyFileSync(path.join(root, 'web', 'studio.css'), path.join(output, cssName));

@@ -1385,9 +1385,16 @@ function ensureObjectVisible(object) {
 }
 
 let lastCommitCode = 0;
+let lastCommitMessage = '';
+function commitResult() { return {code:lastCommitCode,message:lastCommitMessage}; }
 async function commit(edit, success) {
-  if (!state.doc || state.busy) return false;
+  if (!state.doc || state.busy) {
+    lastCommitCode = 0;
+    lastCommitMessage = state.busy ? 'Perubahan sebelumnya masih disimpan.' : 'Proyek belum siap.';
+    return false;
+  }
   lastCommitCode = 0;
+  lastCommitMessage = '';
   const epoch = state.epoch;
   state.busy = true;
   refreshButtons();
@@ -1399,6 +1406,7 @@ async function commit(edit, success) {
     const beforeCount = state.doc?.objects.length ?? null;
     const result = await exchange(edit);
     lastCommitCode = result.code;
+    lastCommitMessage = result.data?.error || '';
     const asList = value => Array.isArray(value) ? value : value ? [value] : [];
     window.__lastEditSummary = {
       type: edit.type,
@@ -1449,7 +1457,9 @@ async function commit(edit, success) {
     if (window.__lastEditSummary)
       window.__lastEditSummary.afterCount = state.doc?.objects.length ?? null;
     return true;
-  } catch {
+  } catch (error) {
+    lastCommitCode = 0;
+    lastCommitMessage = error instanceof Error ? error.message : 'Sambungan terputus saat menyimpan.';
     if (state.epoch === epoch) {
       rollback?.();
       showStatus('Sambungan terputus saat menyimpan. Revisi akan diperiksa ulang.');
@@ -2525,6 +2535,7 @@ const qreaseeBindings = {
   accept: {get:()=>accept},
   sync: {get:()=>sync},
   commit: {get:()=>commit},
+  commitResult: {get:()=>commitResult},
   edit: {get:()=>edit},
   batch: {get:()=>batch},
   linkedMembers: {get:()=>linkedMembers},
@@ -2581,7 +2592,7 @@ export {
   setTool, updateRightDock, panel, accountMenu, theme, lengthFields,
   updateCoordinates, beginLine, finishLine, completeLinePoint, mode, connection,
   roomFromHash, scheduleThumbnailCapture, renderHomeAccount, renderProjectHome, showProjectHome, openRoom,
-  accept, sync, commit, edit, batch, linkedMembers,
+  accept, sync, commit, commitResult, edit, batch, linkedMembers,
   reverse, refresh, shareRole, canEditModel, canComment, shareRoleLabel,
   renderShareDialog, changeShareRole, renderMaterials, paintMaterial, sectionPlanes, activeSections,
   setHiddenMode, activeSectionId, sectionDragPreview, normalizePoint, faceNormal, clipSectionPolygon,

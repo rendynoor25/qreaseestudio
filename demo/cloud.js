@@ -109,7 +109,10 @@ window.qreaseeDemoPost = async (url, request) => {
         error.message === 'forbidden' ? 'Hanya pemilik proyek yang dapat mengubah akses.' :
         error.message === 'comment_only' ? 'Akses ini hanya dapat menambah komentar.' :
         'Akses ini hanya dapat melihat proyek.') :
-      code === 422 ? 'Metadata lembar atau komentar tidak valid.' :
+      code === 422 ? (error.message === 'invalid_target' ? 'Objek komentar sudah berubah atau dihapus. Pilih objek lagi.' :
+        error.message === 'comment_limit' ? 'Proyek ini mencapai batas 200 komentar.' :
+        error.message === 'invalid_comment' ? 'Komentar tidak valid. Periksa panjang nama, isi, dan sebutan.' :
+        'Metadata lembar atau komentar tidak valid.') :
       code === 409 ? 'Objek atau lembar sudah diubah di sesi lain.' : 'Ruang tidak ditemukan.',
       changes, peers: [] } };
   }
