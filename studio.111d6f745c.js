@@ -2282,8 +2282,10 @@
     state.plans = [...state.plans, previewMesh(object)];
     sceneCache = null;
   }
+  var lastCommitCode = 0;
   async function commit(edit2, success) {
     if (!state.doc || state.busy) return false;
+    lastCommitCode = 0;
     const epoch = state.epoch;
     state.busy = true;
     refreshButtons();
@@ -2294,6 +2296,7 @@
     try {
       const beforeCount = state.doc?.objects.length ?? null;
       const result = await exchange(edit2);
+      lastCommitCode = result.code;
       const asList = (value) => Array.isArray(value) ? value : value ? [value] : [];
       window.__lastEditSummary = {
         type: edit2.type,
@@ -2318,7 +2321,8 @@
       };
       if (state.epoch !== epoch) return false;
       if (result.code !== 200) rollback?.();
-      if (result.code === 200) accept(result.data);
+      if (result.code === 200 || result.code === 409 && result.data?.changes)
+        accept(result.data);
       if (result.code === 200) {
         const added2 = edit2.type === "object" ? edit2.after && !edit2.before ? [edit2.after] : [] : edit2.type === "batch" ? edit2.after || [] : [];
         for (const object of added2) ensureObjectVisible(object);
@@ -2412,13 +2416,19 @@
       if (type === "object") state.selected = new Set(select && after ? [targetId(after)] : []);
     });
   }
-  function batch(before, after, selection) {
+  async function batch(before, after, selection, retryDeleteConflict = false) {
     const command = { type: "batch", before, after };
-    return commit(command, (topology) => {
+    const saved = await commit(command, (topology) => {
       state.undo.push(historyCommand(command, topology));
       state.redo.length = 0;
       state.selected = new Set(selection);
     });
+    if (!saved && retryDeleteConflict && lastCommitCode === 409 && !after.length) {
+      const ids = new Set(before.map((object) => object.id));
+      const latest = objects().filter((object) => ids.has(object.id));
+      return latest.length ? batch(latest, [], selection, false) : true;
+    }
+    return saved;
   }
   function historyCommand(command, topology) {
     if (command.type === "sheet") return command;
@@ -4517,17 +4527,43 @@
       if (done) showStatus(targets.length === 1 ? "Bidang diurai menjadi garis. Klik satu garis untuk menghapus tepinya." : targets.length + " bidang diurai menjadi garis.");
     });
   }
-  function removeObject() {
+  var deletePending = false;
+  async function removeObject() {
     if (!canEditModel()) {
       showStatus("Akses ini hanya dapat " + shareRoleLabel(shareRole()).toLowerCase().replace("dapat ", "") + ".");
       return;
     }
-    if (!state.doc || state.busy || !state.selected.size) return;
+    if (!state.doc) {
+      showStatus("Proyek belum siap.");
+      return;
+    }
+    if (state.busy) {
+      if (deletePending) return;
+      deletePending = true;
+      const epoch = state.epoch;
+      const deadline = Date.now() + 12e3;
+      showStatus("Menghapus setelah perubahan sebelumnya tersimpan\u2026");
+      while (state.busy && state.epoch === epoch && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      deletePending = false;
+      if (state.epoch !== epoch) return;
+      if (state.busy) {
+        showStatus("Penyimpanan belum selesai. Coba hapus lagi.");
+        return;
+      }
+      return removeObject();
+    }
+    if (!state.selected.size) {
+      showStatus("Pilih objek yang ingin dihapus terlebih dahulu.");
+      return;
+    }
     const targets = deletionTargets();
-    if (!targets.length) return;
-    batch(targets, [], []).then((deleted) => {
-      if (deleted) showStatus(targets.length === 1 ? "Objek dihapus." : targets.length + " objek dihapus.");
-    });
+    if (!targets.length) {
+      showStatus("Objek pilihan tidak ditemukan. Pilih objek lagi.");
+      return;
+    }
+    const deleted = await batch(targets, [], [], true);
+    if (deleted) showStatus(targets.length === 1 ? "Objek dihapus." : targets.length + " objek dihapus.");
   }
   function moveSources() {
     const targets = /* @__PURE__ */ new Map();
@@ -6375,7 +6411,7 @@
     }
   }
 
-  // node_modules/earcut/src/earcut.js
+  // ../../node_modules/earcut/src/earcut.js
   var steiners = /* @__PURE__ */ new Set();
   var filteredOut = false;
   function earcut(data, holeIndices, dim = 2) {
@@ -7544,7 +7580,7 @@ void main() { outColor = vec4(mix(uBottom, uTop, vUv.y), 1.0); }`;
     };
   }
 
-  // node_modules/three/build/three.module.js
+  // ../../node_modules/three/build/three.module.js
   var REVISION = "169";
   var CullFaceNone = 0;
   var CullFaceBack = 1;
@@ -28502,6 +28538,18 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
     $("#zoom-label").textContent = Math.round((camera.perspective ? camera.baseDistance / camera.distance : camera.scale / camera.base) * 100) + "%";
     for (const peer of state.peers) {
       if (peer.cursor?.mode !== "model") continue;
+      if (peer.cursor.outline?.length > 2) {
+        const points = peer.cursor.outline.map(stagePoint);
+        if (points.every((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]))) {
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          polygon(points);
+          ctx.strokeStyle = "#673dac";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
       if (peer.cursor.line?.a && peer.cursor.line?.b) {
         const a = stagePoint(peer.cursor.line.a), b = stagePoint(peer.cursor.line.b);
         if (Number.isFinite(a[0]) && Number.isFinite(b[0])) {
@@ -28973,6 +29021,12 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
       return end && lineObject(a, end);
     }
     return null;
+  }
+  function cursorOutline(object) {
+    if (!object || !["rectangle", "circle"].includes(object.shape)) return void 0;
+    const vertices = previewMesh(object).vertices;
+    const step = object.shape === "circle" ? 2 : 1;
+    return vertices.filter((_, index) => index % step === 0).slice(0, 32).map(roundPoint);
   }
   var SCALE_EPS = 1e-5;
   var scaleBoxCache = { key: null, bounds: null, grips: [], sources: [] };
@@ -30054,7 +30108,10 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
           if (pending.tool === "arc") {
             const size = measurement("arc");
             pending.previewArc = candidate && size && !size.invalid ? QreaseeLine.radiusArc(pending.initial, candidate.world, size.primary, size.secondary) : candidate ? [pending.initial, candidate.world] : [];
-          } else pending.preview = candidate ? shapePreview(pending, candidate.world) : null;
+          } else {
+            pending.preview = candidate ? shapePreview(pending, candidate.world) : null;
+            if (pending.preview && state.cursor) state.cursor.outline = cursorOutline(pending.preview);
+          }
         }
       } else if (state.tool === "line" && state.linePending) {
         if (document.activeElement !== $("#line-length") || !state.linePending.b) {
@@ -30216,6 +30273,7 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
         z: round(b[2]),
         line: { a: roundPoint(a), b: roundPoint(b) }
       };
+      else if (drag.preview && state.cursor) state.cursor.outline = cursorOutline(drag.preview);
     }
     redraw();
   });
@@ -30251,7 +30309,10 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
   canvas.addEventListener("pointerup", () => {
     const drag = state.drag;
     state.drag = null;
-    if (state.cursor) delete state.cursor.line;
+    if (state.cursor) {
+      delete state.cursor.line;
+      delete state.cursor.outline;
+    }
     if (drag?.tool === "scale") {
       commitScaleDrag(drag);
       state.inference = null;
@@ -30481,6 +30542,7 @@ void main() { gl_FragColor = vec4(vColor, 1.0); }`;
     if (key === "DELETE" || key === "BACKSPACE") {
       if (state.layout || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
+      if (event.repeat) return;
       const section = activeSectionId ? sectionPlanes().find((item) => item.id === activeSectionId) : null;
       if (section) {
         removeSection(section);
